@@ -18,14 +18,14 @@ Android zeigt in den meisten Dateimanagern und Galerien keine Vorschauen für `.
 
 ## Download
 
-[![Aktuelle APK herunterladen](https://img.shields.io/badge/Download-APK%20v1.1.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
+[![Aktuelle APK herunterladen](https://img.shields.io/badge/Download-APK%20v1.1.1-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
 
 - **Aktuelles Release:** [GitHub Releases](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
-- **Direkter APK-Download:** [`ORF-Viewer-v1.1.0.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.1.0/ORF-Viewer-v1.1.0.apk)
+- **Direkter APK-Download:** [`ORF-Viewer-v1.1.1.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.1.1/ORF-Viewer-v1.1.1.apk)
 - **Voraussetzung:** Android 11 (API 30) oder neuer
 
 ### Installation
-1. Lade `ORF-Viewer-v1.1.0.apk` auf dein Android-Smartphone herunter.
+1. Lade `ORF-Viewer-v1.1.1.apk` auf dein Android-Smartphone herunter.
 2. Öffne die `.apk`-Datei und erlaube bei Bedarf die Installation aus deinem Browser/Dateimanager.
 3. Starte **ORF Viewer** und erteile den **Zugriff auf alle Dateien** (`MANAGE_EXTERNAL_STORAGE`), damit Ordner und SD-Karten gelesen werden können.
 4. *(Optional)* Tippe in deinem Android-Dateimanager auf eine `.ORF`-Datei und wähle **ORF Viewer → Immer**, um die App als Standard-Viewer festzulegen.
@@ -45,7 +45,7 @@ Android zeigt in den meisten Dateimanagern und Galerien keine Vorschauen für `.
   - **Vorschau als JPG teilen** (ideal für WhatsApp, Instagram, Signal & Social Media)
   - **Original-`.ORF` teilen** oder **Öffnen mit…** (direkte Übergabe an Adobe Lightroom, Snapseed, Quick Share, Drive usw.)
   - **`.JPG`-Export** direkt im selben Ordner
-- **Mehrfachauswahl (Batch-Aktionen):** Langes Drücken auf Bilder zum gesammelten Teilen, Exportieren oder Löschen.
+- **Mehrfachauswahl mit Drag-to-Select:** Langes Drücken und Ziehen über mehrere Bilder (inkl. automatischem Rand-Scrollen) zum schnellen gesammelten Teilen, Exportieren oder Löschen.
 - **Anpassbares Design:** Automatischer Hell-/Dunkelmodus, 5 Farbakzent-Paletten + Material You (ab Android 12), Nachtblau- oder AMOLED-Schwarz-Hintergrund sowie ein optimiertes **Monochrome-Icon** für Nothing OS / Material You Themed Icons.
 - **100 % Offline & Datenschutzfreundlich:** Keine `INTERNET`-Berechtigung, kein Tracking, keine Cloud.
 - **Zweisprachig (DE & EN):** Passt sich automatisch an die Systemsprache an (inkl. Android-13-Einzelapp-Sprachwahl).

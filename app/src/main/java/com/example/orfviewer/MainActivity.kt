@@ -33,8 +33,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -83,11 +85,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -1057,13 +1061,85 @@ private fun OrfFileManagerApp(
                     }
                 } else if (themeConfig.viewMode == ViewMode.LIST) {
                     val listState = rememberLazyListState()
+                    val haptics = LocalHapticFeedback.current
+                    val density = LocalDensity.current
+                    val latestItems by rememberUpdatedState(items)
+                    val latestSelected by rememberUpdatedState(selectedPaths)
+                    var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
+
                     LaunchedEffect(currentDir) { listState.scrollToItem(0) }
+                    LaunchedEffect(autoScrollSpeed) {
+                        while (autoScrollSpeed != 0f) {
+                            listState.scrollBy(autoScrollSpeed)
+                            delay(16L)
+                        }
+                    }
+
                     Box(modifier = Modifier.fillMaxSize()) {
                         LazyColumn(
                             state = listState,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    var dragStartIdx: Int? = null
+                                    var dragSelectMode = true
+                                    var initialSelection = emptySet<String>()
+                                    val edgeThresholdPx = with(density) { 64.dp.toPx() }
+
+                                    fun findListIndex(pos: Offset): Int? {
+                                        return listState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                                            pos.y >= info.offset && pos.y <= info.offset + info.size
+                                        }?.index
+                                    }
+
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { pos ->
+                                            val idx = findListIndex(pos) ?: return@detectDragGesturesAfterLongPress
+                                            val entry = latestItems.getOrNull(idx) ?: return@detectDragGesturesAfterLongPress
+                                            if (entry.isDirectory) return@detectDragGesturesAfterLongPress
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            dragStartIdx = idx
+                                            initialSelection = latestSelected
+                                            dragSelectMode = entry.file.absolutePath !in initialSelection
+                                            selectedPaths = if (dragSelectMode) {
+                                                initialSelection + entry.file.absolutePath
+                                            } else {
+                                                initialSelection - entry.file.absolutePath
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            dragStartIdx = null
+                                            autoScrollSpeed = 0f
+                                        },
+                                        onDragCancel = {
+                                            dragStartIdx = null
+                                            autoScrollSpeed = 0f
+                                        },
+                                        onDrag = { change, _ ->
+                                            val startIdx = dragStartIdx ?: return@detectDragGesturesAfterLongPress
+                                            change.consume()
+                                            val y = change.position.y
+                                            val viewportH = size.height.toFloat()
+                                            autoScrollSpeed = when {
+                                                y > viewportH - edgeThresholdPx -> 22f
+                                                y < edgeThresholdPx -> -22f
+                                                else -> 0f
+                                            }
+                                            val currentIdx = findListIndex(change.position) ?: return@detectDragGesturesAfterLongPress
+                                            val range = minOf(startIdx, currentIdx)..maxOf(startIdx, currentIdx)
+                                            val rangePaths = range.mapNotNull { i ->
+                                                latestItems.getOrNull(i)?.takeIf { !it.isDirectory }?.file?.absolutePath
+                                            }.toSet()
+                                            selectedPaths = if (dragSelectMode) {
+                                                initialSelection + rangePaths
+                                            } else {
+                                                initialSelection - rangePaths
+                                            }
+                                        }
+                                    )
+                                }
                         ) {
                             lazyListItems(items, key = { it.file.absolutePath }) { entry ->
                                 if (entry.isDirectory) {
@@ -1088,13 +1164,6 @@ private fun OrfFileManagerApp(
                                             } else {
                                                 selectedImage = entry.file
                                             }
-                                        },
-                                        onLongClick = {
-                                            selectedPaths = if (isSelected) {
-                                                selectedPaths - entry.file.absolutePath
-                                            } else {
-                                                selectedPaths + entry.file.absolutePath
-                                            }
                                         }
                                     )
                                 }
@@ -1111,7 +1180,20 @@ private fun OrfFileManagerApp(
                     }
                 } else {
                     val gridState = rememberLazyGridState()
+                    val haptics = LocalHapticFeedback.current
+                    val density = LocalDensity.current
+                    val latestItems by rememberUpdatedState(items)
+                    val latestSelected by rememberUpdatedState(selectedPaths)
+                    var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
+
                     LaunchedEffect(currentDir) { gridState.scrollToItem(0) }
+                    LaunchedEffect(autoScrollSpeed) {
+                        while (autoScrollSpeed != 0f) {
+                            gridState.scrollBy(autoScrollSpeed)
+                            delay(16L)
+                        }
+                    }
+
                     Box(modifier = Modifier.fillMaxSize()) {
                         LazyVerticalGrid(
                             state = gridState,
@@ -1119,7 +1201,69 @@ private fun OrfFileManagerApp(
                             contentPadding = PaddingValues(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    var dragStartIdx: Int? = null
+                                    var dragSelectMode = true
+                                    var initialSelection = emptySet<String>()
+                                    val edgeThresholdPx = with(density) { 64.dp.toPx() }
+
+                                    fun findGridIndex(pos: Offset): Int? {
+                                        return gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                                            pos.x >= info.offset.x &&
+                                                pos.x <= info.offset.x + info.size.width &&
+                                                pos.y >= info.offset.y &&
+                                                pos.y <= info.offset.y + info.size.height
+                                        }?.index
+                                    }
+
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { pos ->
+                                            val idx = findGridIndex(pos) ?: return@detectDragGesturesAfterLongPress
+                                            val entry = latestItems.getOrNull(idx) ?: return@detectDragGesturesAfterLongPress
+                                            if (entry.isDirectory) return@detectDragGesturesAfterLongPress
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            dragStartIdx = idx
+                                            initialSelection = latestSelected
+                                            dragSelectMode = entry.file.absolutePath !in initialSelection
+                                            selectedPaths = if (dragSelectMode) {
+                                                initialSelection + entry.file.absolutePath
+                                            } else {
+                                                initialSelection - entry.file.absolutePath
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            dragStartIdx = null
+                                            autoScrollSpeed = 0f
+                                        },
+                                        onDragCancel = {
+                                            dragStartIdx = null
+                                            autoScrollSpeed = 0f
+                                        },
+                                        onDrag = { change, _ ->
+                                            val startIdx = dragStartIdx ?: return@detectDragGesturesAfterLongPress
+                                            change.consume()
+                                            val y = change.position.y
+                                            val viewportH = size.height.toFloat()
+                                            autoScrollSpeed = when {
+                                                y > viewportH - edgeThresholdPx -> 22f
+                                                y < edgeThresholdPx -> -22f
+                                                else -> 0f
+                                            }
+                                            val currentIdx = findGridIndex(change.position) ?: return@detectDragGesturesAfterLongPress
+                                            val range = minOf(startIdx, currentIdx)..maxOf(startIdx, currentIdx)
+                                            val rangePaths = range.mapNotNull { i ->
+                                                latestItems.getOrNull(i)?.takeIf { !it.isDirectory }?.file?.absolutePath
+                                            }.toSet()
+                                            selectedPaths = if (dragSelectMode) {
+                                                initialSelection + rangePaths
+                                            } else {
+                                                initialSelection - rangePaths
+                                            }
+                                        }
+                                    )
+                                }
                         ) {
                             items(items, key = { it.file.absolutePath }) { entry ->
                                 if (entry.isDirectory) {
@@ -1145,13 +1289,6 @@ private fun OrfFileManagerApp(
                                                 }
                                             } else {
                                                 selectedImage = entry.file
-                                            }
-                                        },
-                                        onLongClick = {
-                                            selectedPaths = if (isSelected) {
-                                                selectedPaths - entry.file.absolutePath
-                                            } else {
-                                                selectedPaths + entry.file.absolutePath
                                             }
                                         }
                                     )
@@ -1849,15 +1986,13 @@ private fun FolderListRow(folder: File, onClick: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ImageListRow(
     entry: FileEntry,
     imageLoader: ImageLoader,
     isSelectionMode: Boolean,
     isSelected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onClick: () -> Unit
 ) {
     val context = LocalContext.current
 
@@ -1873,10 +2008,7 @@ private fun ImageListRow(
                 if (isSelected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
                 else Modifier
             )
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
+            .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1985,15 +2117,13 @@ private fun FolderTile(folder: File, onClick: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ImageTile(
     entry: FileEntry,
     imageLoader: ImageLoader,
     isSelectionMode: Boolean,
     isSelected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onClick: () -> Unit
 ) {
     val context = LocalContext.current
 
@@ -2006,10 +2136,7 @@ private fun ImageTile(
                 if (isSelected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
                 else Modifier
             )
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
+            .clickable(onClick = onClick)
     ) {
         AsyncImage(
             model = remember(entry.file.absolutePath, entry.lastModified) {
