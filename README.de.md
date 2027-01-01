@@ -1,0 +1,63 @@
+# ORF Viewer für Android
+
+[English](README.md) | **Deutsch**
+
+Ein schneller, schlanker und zu 100 % offline laufender Android-Viewer und Dateibrowser für **Olympus- & OM-System-`.ORF`-RAW-Dateien** (sowohl neuere `OM SYSTEM`-Kameras wie **OM-1** / **OM-5** als auch klassische Olympus-Modelle).
+
+Android zeigt in den meisten Dateimanagern und Galerien keine Vorschauen für `.ORF`-Dateien an. **ORF Viewer** extrahiert die eingebetteten hochauflösenden JPEG-Vorschauen direkt aus den `.ORF`-Dateien (inkl. automatischer EXIF-Orientierungskorrektur), sodass du deine Aufnahmen direkt vom internen Speicher oder von SD-Karten durchsuchen, prüfen, teilen, exportieren und aussortieren kannst.
+
+---
+
+## Download
+
+[![Aktuelle APK herunterladen](https://img.shields.io/badge/Download-APK%20v1.0.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
+
+- **Aktuelles Release:** [GitHub Releases](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
+- **Direkter APK-Download:** [`ORF-Viewer-v1.0.0.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.0.0/ORF-Viewer-v1.0.0.apk)
+- **Voraussetzung:** Android 11 (API 30) oder neuer
+
+### Installation
+1. Lade `ORF-Viewer-v1.0.0.apk` auf dein Android-Smartphone herunter.
+2. Öffne die `.apk`-Datei und erlaube bei Bedarf die Installation aus deinem Browser/Dateimanager.
+3. Starte **ORF Viewer** und erteile den **Zugriff auf alle Dateien** (`MANAGE_EXTERNAL_STORAGE`), damit Ordner und SD-Karten gelesen werden können.
+4. *(Optional)* Tippe in deinem Android-Dateimanager auf eine `.ORF`-Datei und wähle **ORF Viewer → Immer**, um die App als Standard-Viewer festzulegen.
+
+---
+
+## Funktionen
+
+- **Native `.ORF`-Vorschau:** Unterstützt sowohl **OM System** (16-Byte-`OM SYSTEM\0\0\0`-MakerNote, z. B. OM-1) als auch ältere **Olympus**-Dateien (`OLYMPUS\0` / `OLYMP\0`) sowie `.JPG`, `.PNG`, `.WEBP` und `.DNG`.
+- **EXIF-Orientierung & Metadaten:** Dreht Hochformat-Aufnahmen automatisch richtig und zeigt Kamera, Objektiv, Brennweite, Blende, Belichtungszeit, ISO, Auflösung, Aufnahmedatum und Pfad im EXIF-Info-Sheet an.
+- **Ordner- & SD-Karten-Browser:** Schnellzugriff auf internen Speicher, SD-Karten, `DCIM`, `Pictures` und `Download` plus interaktive **Breadcrumb-Pfadleiste** (`Intern › Pictures › OM 1`).
+- **Raster- & Listenansicht:** Direkt umschaltbar zwischen Kachel-Grid und kompakter Listenansicht mit Dateigröße und Änderungsdatum.
+- **Filter & Sortierung:** Eigenes Filtermenü mit Häkchen für Dateitypen (`ORF`, `JPEG`, `PNG/WebP`, `DNG`) — perfekt zum Ausblenden von `.JPG`-Duplikaten bei RAW+JPG — sowie Sortierung nach Datum, Name oder Größe.
+- **Vollbild-Viewer mit Wischen & Zoom:** Flüssiges Blättern per Wischen (`HorizontalPager`), Pinch-to-Zoom, Doppeltipp-Zoom und Einmal-Tipp zum Ausblenden der Menüleisten.
+- **Teilen & „Öffnen mit“:**
+  - **Vorschau als JPG teilen** (ideal für WhatsApp, Instagram, Signal & Social Media)
+  - **Original-`.ORF` teilen** oder **Öffnen mit…** (direkte Übergabe an Adobe Lightroom, Snapseed, Quick Share, Drive usw.)
+  - **`.JPG`-Export** direkt im selben Ordner
+- **Mehrfachauswahl (Batch-Aktionen):** Langes Drücken auf Bilder zum gesammelten Teilen, Exportieren oder Löschen.
+- **Anpassbares Design:** Automatischer Hell-/Dunkelmodus, 5 Farbakzent-Paletten + Material You (ab Android 12), Nachtblau- oder AMOLED-Schwarz-Hintergrund sowie ein optimiertes **Monochrome-Icon** für Nothing OS / Material You Themed Icons.
+- **100 % Offline & Datenschutzfreundlich:** Keine `INTERNET`-Berechtigung, kein Tracking, keine Cloud.
+- **Zweisprachig (DE & EN):** Passt sich automatisch an die Systemsprache an (inkl. Android-13-Einzelapp-Sprachwahl).
+
+---
+
+## Selbst bauen
+
+Voraussetzungen: **JDK 17+**, **Android SDK (API 35, Build-Tools 35.0.0)**.
+
+```bash
+git clone https://github.com/l-lauer/omsystem-raw-viewer.git
+cd omsystem-raw-viewer
+./gradlew assembleDebug
+```
+
+Signierte Release-APK bauen:
+```bash
+ORF_KEYSTORE_PATH=/pfad/zum/keystore.jks \
+ORF_KEYSTORE_PASSWORD=... \
+ORF_KEY_ALIAS=... \
+ORF_KEY_PASSWORD=... \
+./gradlew assembleRelease
+```

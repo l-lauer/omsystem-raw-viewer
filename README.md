@@ -1,1 +1,63 @@
-# omsystem-raw-viewer
+# ORF Viewer for Android
+
+**English** | [Deutsch](README.de.md)
+
+A fast, lightweight, 100% offline Android viewer and file browser for **Olympus & OM System `.ORF` RAW files** (including newer `OM SYSTEM` cameras like the **OM-1** and **OM-5** as well as classic Olympus bodies).
+
+Android does not natively render `.ORF` previews in most file managers or galleries — **ORF Viewer** extracts the embedded full-resolution JPEG previews directly from `.ORF` files (with automatic EXIF orientation correction) so you can browse, inspect, share, export, and cull your shots straight from internal storage or SD cards.
+
+---
+
+## Download
+
+[![Download Latest APK](https://img.shields.io/badge/Download-APK%20v1.0.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
+
+- **Latest Release:** [GitHub Releases](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
+- **Direct APK Download:** [`ORF-Viewer-v1.0.0.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.0.0/ORF-Viewer-v1.0.0.apk)
+- **Requirements:** Android 11 (API 30) or newer
+
+### Installation
+1. Download `ORF-Viewer-v1.0.0.apk` on your Android device.
+2. Open the downloaded `.apk` file and allow installation from your browser/file manager if prompted.
+3. Launch **ORF Viewer** and grant **All files access** (`MANAGE_EXTERNAL_STORAGE`) so the app can browse folders and SD cards.
+4. *(Optional)* Tap any `.ORF` file in your Android file manager and choose **ORF Viewer → Always** to set it as your default viewer.
+
+---
+
+## Features
+
+- **Native `.ORF` Preview Rendering:** Supports both **OM System** (16-byte `OM SYSTEM\0\0\0` MakerNote, e.g. OM-1) and **Olympus** (`OLYMPUS\0` / `OLYMP\0`) `.ORF` files, plus `.JPG`, `.PNG`, `.WEBP`, and `.DNG`.
+- **EXIF Orientation & Metadata:** Automatically rotates portrait shots and displays camera model, lens, focal length, aperture, shutter speed, ISO, resolution, capture date, and path in an EXIF info sheet.
+- **Folder & SD Card Browser:** Quick shortcuts for internal storage, SD cards, `DCIM`, `Pictures`, and `Download`, plus a clickable **breadcrumb path bar** (`Internal › Pictures › OM 1`).
+- **Grid & List Views:** Switch seamlessly between thumbnail grid and detailed list view (file size & timestamp).
+- **Filter & Sort:** Dedicated filter sheet with checkboxes for file types (`ORF`, `JPEG`, `PNG/WebP`, `DNG`) — ideal for hiding `.JPG` duplicates when shooting RAW+JPG — plus sorting by date, name, or size.
+- **Full-Screen Swipe & Zoom Viewer:** Smooth horizontal swiping (`HorizontalPager`), pinch-to-zoom, double-tap zoom, and tap-to-hide UI chrome.
+- **Share & “Open with”:**
+  - **Share preview as JPG** (ready for WhatsApp, Instagram, Signal & social media)
+  - **Share original `.ORF`** or **Open with…** (hand off directly to Adobe Lightroom, Snapseed, Quick Share, Drive, etc.)
+  - **Export `.JPG`** directly next to the `.ORF` file
+- **Multi-Select Batch Actions:** Long-press tiles/rows to select multiple photos for batch sharing, JPG export, or deletion.
+- **Customizable Design:** Automatic system Light/Dark mode, 5 curated accent palettes + Material You dynamic colors (Android 12+), Night Blue or AMOLED Black dark background, and a dedicated **monochrome launcher icon** for Nothing OS / Material You themed icons.
+- **100% Offline & Private:** No `INTERNET` permission, no analytics, no cloud uploads.
+- **Bilingual:** Automatically follows your system language (**English** & **German**), with Android 13+ per-app language support.
+
+---
+
+## Build from Source
+
+Requirements: **JDK 17+**, **Android SDK (API 35, Build-Tools 35.0.0)**.
+
+```bash
+git clone https://github.com/l-lauer/omsystem-raw-viewer.git
+cd omsystem-raw-viewer
+./gradlew assembleDebug
+```
+
+To build a signed release APK:
+```bash
+ORF_KEYSTORE_PATH=/path/to/keystore.jks \
+ORF_KEYSTORE_PASSWORD=... \
+ORF_KEY_ALIAS=... \
+ORF_KEY_PASSWORD=... \
+./gradlew assembleRelease
+```
