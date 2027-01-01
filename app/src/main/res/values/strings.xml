@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ORF Viewer</string>
+
+    <!-- Permission screen -->
+    <string name="permission_title">Storage access required</string>
+    <string name="permission_description">To display Olympus / OM System .ORF files in all folders and on SD cards, the app needs access to all files.</string>
+    <string name="permission_grant">Allow access</string>
+
+    <!-- Navigation & storage -->
+    <string name="all_files">All Files</string>
+    <string name="internal_storage">Internal</string>
+    <string name="sd_card_numbered">SD Card %1$d</string>
+    <string name="nav_back">Back</string>
+    <string name="nav_close">Close</string>
+    <string name="empty_folder">Empty</string>
+    <string name="no_matching_files">No matching files</string>
+    <string name="empty_filtered_hint">No files match the selected filter</string>
+    <string name="empty_dir_hint">No folders or images in this directory</string>
+    <string name="count_folder_one">1 folder</string>
+    <string name="count_folder_many">%1$d folders</string>
+    <string name="count_image_one">1 image</string>
+    <string name="count_image_many">%1$d images</string>
+    <string name="count_orf">%1$d ORF</string>
+
+    <!-- Top bar actions & view modes -->
+    <string name="action_switch_to_list">Switch to list view</string>
+    <string name="action_switch_to_grid">Switch to grid view</string>
+    <string name="action_filter_sort">Filter &amp; Sort</string>
+    <string name="action_settings">Design Settings</string>
+
+    <!-- Selection & batch actions -->
+    <string name="selected_count">%1$d selected</string>
+    <string name="action_exit_selection">Exit selection</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_share">Share</string>
+    <string name="action_export_jpg">Save as JPG</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_open_with">Open with</string>
+    <string name="action_jpg_export_short">JPG Export</string>
+    <string name="action_exif_info">EXIF Info</string>
+
+    <!-- Delete dialogs -->
+    <string name="delete_single_title">Delete file?</string>
+    <string name="delete_single_message">%1$s (%2$s) will be permanently deleted.</string>
+    <string name="delete_batch_title">Delete %1$d files?</string>
+    <string name="delete_batch_message">%1$d selected images (%2$s) will be permanently deleted.</string>
+
+    <!-- Toasts -->
+    <string name="toast_deleted">Deleted</string>
+    <string name="toast_deleted_count">%1$d deleted</string>
+    <string name="toast_delete_failed">Delete failed</string>
+    <string name="toast_exporting_count">Exporting %1$d ORF…</string>
+    <string name="toast_exported_count">%1$d saved as JPG</string>
+    <string name="toast_saved_file">Saved: %1$s</string>
+    <string name="toast_export_failed">Export failed</string>
+    <string name="toast_preparing_jpg">Preparing JPG preview…</string>
+    <string name="toast_share_failed">Share failed</string>
+
+    <!-- Filter & Sort sheet -->
+    <string name="filter_title">Filter &amp; Sort</string>
+    <string name="filter_orf_only">ORF only</string>
+    <string name="filter_all">All</string>
+    <string name="filter_file_types">Shown file types</string>
+    <string name="filter_sort_order">Sort order</string>
+    <string name="file_type_orf">ORF (RAW)</string>
+    <string name="file_type_jpeg">JPEG / JPG</string>
+    <string name="file_type_png_webp">PNG / WebP</string>
+    <string name="file_type_dng">DNG (RAW)</string>
+    <string name="sort_newest">Newest first</string>
+    <string name="sort_oldest">Oldest first</string>
+    <string name="sort_name">Name (A–Z)</string>
+    <string name="sort_size">Size (largest first)</string>
+
+    <!-- Theme & Settings sheet -->
+    <string name="settings_title">Design &amp; Colors</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_accent">Accent color</string>
+    <string name="settings_dark_bg">Dark mode background</string>
+    <string name="settings_default_app_title">Default app</string>
+    <string name="settings_default_app_hint">Tap an .ORF or image file in any file manager and choose “ORF Viewer → Always”, or manage defaults in App info.</string>
+    <string name="settings_open_defaults">Open default app settings</string>
+
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="dark_bg_navy">Night Blue</string>
+    <string name="dark_bg_amoled">AMOLED Black</string>
+    <string name="accent_ocean_blue">Ocean Blue</string>
+    <string name="accent_amber">OM Amber</string>
+    <string name="accent_emerald">Emerald</string>
+    <string name="accent_slate">Slate</string>
+    <string name="accent_copper">Copper</string>
+    <string name="accent_dynamic">System Colors</string>
+
+    <!-- Share sheet & intents -->
+    <string name="share_sheet_single_title">Share &amp; Open</string>
+    <string name="share_sheet_multi_title">Share %1$d images</string>
+    <string name="share_jpg_title">Share preview as JPG</string>
+    <string name="share_jpg_subtitle">Best for WhatsApp, Instagram, Signal &amp; social media</string>
+    <string name="share_orf_title">Share original .ORF</string>
+    <string name="share_image_title">Share image</string>
+    <string name="share_orf_subtitle">Uncompressed RAW file (Lightroom, Quick Share, Drive)</string>
+    <string name="share_image_subtitle">Send via Android share sheet</string>
+    <string name="open_with_title">Open with…</string>
+    <string name="open_with_subtitle">Hand off directly to Lightroom, Snapseed, or other apps</string>
+    <string name="chooser_open_with">Open with…</string>
+    <string name="chooser_share_original">Share original</string>
+    <string name="chooser_share_originals">Share %1$d originals</string>
+    <string name="chooser_share_jpg">Share as JPG</string>
+    <string name="chooser_share_jpgs">Share %1$d images as JPG</string>
+
+    <!-- EXIF sheet -->
+    <string name="exif_title">Image Info</string>
+    <string name="exif_file">File</string>
+    <string name="exif_size">Size</string>
+    <string name="exif_camera">Camera</string>
+    <string name="exif_lens">Lens</string>
+    <string name="exif_resolution">Resolution</string>
+    <string name="exif_captured">Captured</string>
+    <string name="exif_path">Path</string>
+</resources>

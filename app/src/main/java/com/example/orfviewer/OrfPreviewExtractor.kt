@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.drawable.BitmapDrawable
+import android.media.ExifInterface
 import android.media.MediaScannerConnection
 import coil.ImageLoader
 import coil.decode.DataSource
@@ -18,10 +19,23 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
+import java.util.Locale
+import kotlin.math.roundToInt
 
 data class OrfPreviewData(
     val jpegBytes: ByteArray,
     val orientation: Int
+)
+
+data class ImageExifInfo(
+    val camera: String? = null,
+    val lens: String? = null,
+    val focalLength: String? = null,
+    val aperture: String? = null,
+    val shutterSpeed: String? = null,
+    val iso: String? = null,
+    val dateTime: String? = null,
+    val resolution: String? = null
 )
 
 object OrfPreviewExtractor {
@@ -119,12 +133,21 @@ object OrfPreviewExtractor {
     ) {
         if (mnStart <= 0 || mnStart + 16 >= raf.length()) return
         raf.seek(mnStart)
-        val header = ByteArray(12)
+        val header = ByteArray(16)
         raf.readFully(header)
-        val headerStr = String(header, 0, 8, Charsets.US_ASCII)
+        val headerStr12 = String(header, 0, 12, Charsets.US_ASCII)
+        val headerStr8 = String(header, 0, 8, Charsets.US_ASCII)
 
         val (ifdStart, mnLe, bases) = when {
-            headerStr.startsWith("OLYMPUS\u0000") -> {
+            headerStr12 == "OM SYSTEM\u0000\u0000\u0000" -> {
+                val le = when {
+                    header[12] == 0x49.toByte() && header[13] == 0x49.toByte() -> true
+                    header[12] == 0x4D.toByte() && header[13] == 0x4D.toByte() -> false
+                    else -> defaultLe
+                }
+                Triple(mnStart + 16, le, listOf(mnStart, 0L, mnStart + 16))
+            }
+            headerStr8.startsWith("OLYMPUS\u0000") -> {
                 val le = when {
                     header[8] == 0x49.toByte() && header[9] == 0x49.toByte() -> true
                     header[8] == 0x4D.toByte() && header[9] == 0x4D.toByte() -> false
@@ -132,7 +155,7 @@ object OrfPreviewExtractor {
                 }
                 Triple(mnStart + 12, le, listOf(mnStart, 0L, mnStart + 12))
             }
-            headerStr.startsWith("OLYMP\u0000") -> {
+            headerStr8.startsWith("OLYMP\u0000") -> {
                 Triple(mnStart + 8, defaultLe, listOf(0L, mnStart, mnStart + 8))
             }
             else -> {
@@ -170,7 +193,7 @@ object OrfPreviewExtractor {
                     }
                 }
                 if (csPrevStart > 0 && csPrevLen > 0) {
-                    tryAddCandidate(raf, csPrevStart, csPrevLen, listOf(0L, mnStart), candidates)
+                    tryAddCandidate(raf, csPrevStart, csPrevLen, listOf(mnStart, 0L), candidates)
                     break
                 }
             }
@@ -200,8 +223,8 @@ object OrfPreviewExtractor {
     private fun scanFallback(raf: RandomAccessFile, orientation: Int): OrfPreviewData? {
         val fileLen = raf.length()
         val regions = mutableListOf<Pair<Long, Int>>()
-        regions.add(0L to minOf(fileLen, 512L * 1024L).toInt())
-        if (fileLen > 1024 * 1024) {
+        regions.add(0L to minOf(fileLen, 2L * 1024L * 1024L).toInt())
+        if (fileLen > 2L * 1024L * 1024L) {
             val tailSize = minOf(fileLen, 3L * 1024L * 1024L).toInt()
             regions.add((fileLen - tailSize) to tailSize)
         }
@@ -213,7 +236,9 @@ object OrfPreviewExtractor {
             raf.readFully(buf)
             var i = 0
             while (i < buf.size - 4) {
-                if (buf[i] == 0xFF.toByte() && buf[i + 1] == 0xD8.toByte() && buf[i + 2] == 0xFF.toByte()) {
+                if (buf[i] == 0xFF.toByte() && buf[i + 1] == 0xD8.toByte() && buf[i + 2] == 0xFF.toByte() &&
+                    isValidJpegMarker(buf[i + 3].toInt() and 0xFF)
+                ) {
                     var j = i + 3
                     while (j < buf.size - 1) {
                         if (buf[j] == 0xFF.toByte() && buf[j + 1] == 0xD9.toByte()) {
@@ -232,6 +257,9 @@ object OrfPreviewExtractor {
         }
         return bestBytes?.let { OrfPreviewData(it, orientation) }
     }
+
+    private fun isValidJpegMarker(marker: Int): Boolean =
+        marker in 0xE0..0xEF || marker == 0xDB || marker in 0xC0..0xC4 || marker == 0xFE
 
     private fun readIfd(
         raf: RandomAccessFile,
@@ -319,6 +347,199 @@ object OrfPreviewExtractor {
         val result = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         if (result !== bitmap) bitmap.recycle()
         return result
+    }
+
+    fun exportPreviewToCacheJpeg(orfFile: File, cacheDir: File): File? {
+        val preview = extractPreview(orfFile) ?: return null
+        val (bitmap, _) = decodeBitmap(preview, 0, 0) ?: return null
+        val outFile = File(cacheDir, "${orfFile.nameWithoutExtension}.jpg")
+        return try {
+            FileOutputStream(outFile).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+            bitmap.recycle()
+            outFile
+        } catch (_: Exception) {
+            bitmap.recycle()
+            null
+        }
+    }
+
+    fun extractExifInfo(file: File): ImageExifInfo {
+        if (!file.exists() || !file.canRead()) return ImageExifInfo()
+        return if (file.extension.equals("orf", ignoreCase = true)) {
+            extractOrfExifInfo(file)
+        } else {
+            extractStandardExifInfo(file)
+        }
+    }
+
+    private fun extractOrfExifInfo(file: File): ImageExifInfo {
+        return try {
+            RandomAccessFile(file, "r").use { raf ->
+                val b0 = raf.read()
+                val b1 = raf.read()
+                val b2 = raf.read()
+                val b3 = raf.read()
+                val le = when {
+                    b0 == 0x49 && b1 == 0x49 -> true
+                    b0 == 0x4D && b1 == 0x4D -> false
+                    else -> return ImageExifInfo()
+                }
+                val magic = if (le) (b2 or (b3 shl 8)) else ((b2 shl 8) or b3)
+                val isOlympusMagic = (b2 == 0x52 && (b3 == 0x4F || b3 == 0x53)) ||
+                    (b3 == 0x52 && (b2 == 0x4F || b2 == 0x53))
+                if (magic != 42 && !isOlympusMagic) return ImageExifInfo()
+
+                val ifd0Offset = readU32(raf, le)
+                val (ifd0, _) = readIfd(raf, ifd0Offset, le)
+
+                var make: String? = null
+                var model: String? = null
+                var dateTime: String? = null
+                var width = 0L
+                var height = 0L
+                var exifOffset = -1L
+
+                for (e in ifd0) {
+                    when (e.tag) {
+                        0x0100 -> width = if (e.type == 3) e.shortValue.toLong() else e.valueOrOffset
+                        0x0101 -> height = if (e.type == 3) e.shortValue.toLong() else e.valueOrOffset
+                        0x010F -> make = readAscii(raf, e)
+                        0x0110 -> model = readAscii(raf, e)
+                        0x0132 -> if (dateTime == null) dateTime = readAscii(raf, e)
+                        0x8769 -> exifOffset = e.valueOrOffset
+                    }
+                }
+
+                var lens: String? = null
+                var focalLength: String? = null
+                var aperture: String? = null
+                var shutterSpeed: String? = null
+                var iso: String? = null
+
+                if (exifOffset > 0 && exifOffset < raf.length()) {
+                    val (exifEntries, _) = readIfd(raf, exifOffset, le)
+                    for (e in exifEntries) {
+                        when (e.tag) {
+                            0x829A -> readRational(raf, e, le)?.let { shutterSpeed = formatShutter(it) }
+                            0x829D -> readRational(raf, e, le)?.let { aperture = formatAperture(it) }
+                            0x8827 -> {
+                                val isoVal = if (e.count <= 2) e.shortValue else readShortAt(raf, e.valueOrOffset, le)
+                                if (isoVal > 0) iso = "ISO $isoVal"
+                            }
+                            0x9003 -> readAscii(raf, e)?.let { dateTime = it }
+                            0x920A -> readRational(raf, e, le)?.let { focalLength = formatFocalLength(it) }
+                            0xA434 -> lens = readAscii(raf, e)
+                        }
+                    }
+                }
+
+                val camera = when {
+                    !model.isNullOrBlank() -> model.trim()
+                    !make.isNullOrBlank() -> make.trim()
+                    else -> null
+                }
+                val resolution = if (width > 0 && height > 0) "${width} × ${height} px" else null
+
+                ImageExifInfo(
+                    camera = camera,
+                    lens = lens?.trim()?.takeIf { it.isNotEmpty() },
+                    focalLength = focalLength,
+                    aperture = aperture,
+                    shutterSpeed = shutterSpeed,
+                    iso = iso,
+                    dateTime = dateTime?.trim()?.takeIf { it.isNotEmpty() },
+                    resolution = resolution
+                )
+            }
+        } catch (_: Exception) {
+            ImageExifInfo()
+        }
+    }
+
+    private fun extractStandardExifInfo(file: File): ImageExifInfo {
+        return try {
+            val exif = ExifInterface(file.absolutePath)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val resolution = if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                "${bounds.outWidth} × ${bounds.outHeight} px"
+            } else null
+
+            val exposure = exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME)?.toDoubleOrNull()
+            val fNum = exif.getAttribute(ExifInterface.TAG_F_NUMBER)?.toDoubleOrNull()
+            val focal = exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, -1.0)
+            val isoVal = exif.getAttribute("PhotographicSensitivity")
+                ?: exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS)
+
+            ImageExifInfo(
+                camera = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: exif.getAttribute(ExifInterface.TAG_MAKE)?.trim()?.takeIf { it.isNotEmpty() },
+                lens = exif.getAttribute("LensModel")?.trim()?.takeIf { it.isNotEmpty() },
+                focalLength = if (focal > 0) formatFocalLength(focal) else null,
+                aperture = fNum?.takeIf { it > 0 }?.let { formatAperture(it) },
+                shutterSpeed = exposure?.takeIf { it > 0 }?.let { formatShutter(it) },
+                iso = isoVal?.trim()?.takeIf { it.isNotEmpty() }?.let { "ISO $it" },
+                dateTime = (exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                    ?: exif.getAttribute(ExifInterface.TAG_DATETIME))?.trim()?.takeIf { it.isNotEmpty() },
+                resolution = resolution
+            )
+        } catch (_: Exception) {
+            ImageExifInfo()
+        }
+    }
+
+    private fun readAscii(raf: RandomAccessFile, entry: IfdEntry): String? {
+        val len = entry.count.toInt()
+        if (len <= 0 || len > 256) return null
+        if (len <= 4) return null
+        val off = entry.valueOrOffset
+        if (off < 0 || off + len > raf.length()) return null
+        val buf = ByteArray(len)
+        raf.seek(off)
+        raf.readFully(buf)
+        val end = buf.indexOf(0.toByte()).let { if (it >= 0) it else buf.size }
+        return String(buf, 0, end, Charsets.UTF_8).trim().takeIf { it.isNotEmpty() }
+    }
+
+    private fun readRational(raf: RandomAccessFile, entry: IfdEntry, le: Boolean): Double? {
+        val off = entry.valueOrOffset
+        if (off < 0 || off + 8 > raf.length()) return null
+        raf.seek(off)
+        val num = readU32(raf, le)
+        val den = readU32(raf, le)
+        if (den <= 0L) return null
+        return num.toDouble() / den.toDouble()
+    }
+
+    private fun readShortAt(raf: RandomAccessFile, offset: Long, le: Boolean): Int {
+        if (offset < 0 || offset + 2 > raf.length()) return -1
+        raf.seek(offset)
+        return readU16(raf, le)
+    }
+
+    private fun formatFocalLength(mm: Double): String {
+        val rounded = (mm * 10.0).roundToInt() / 10.0
+        return if (rounded % 1.0 == 0.0) "${rounded.toInt()} mm"
+        else String.format(Locale.getDefault(), "%.1f mm", rounded)
+    }
+
+    private fun formatAperture(f: Double): String {
+        val rounded = (f * 10.0).roundToInt() / 10.0
+        return if (rounded % 1.0 == 0.0) "f/${rounded.toInt()}"
+        else String.format(Locale.getDefault(), "f/%.1f", rounded)
+    }
+
+    private fun formatShutter(seconds: Double): String {
+        if (seconds <= 0.0) return ""
+        return if (seconds >= 1.0) {
+            if (seconds % 1.0 < 0.05) "${seconds.roundToInt()} s"
+            else String.format(Locale.getDefault(), "%.1f s", seconds)
+        } else {
+            val denom = (1.0 / seconds).roundToInt().coerceAtLeast(1)
+            "1/$denom s"
+        }
     }
 
     fun exportPreviewToJpeg(context: Context, orfFile: File): File? {
