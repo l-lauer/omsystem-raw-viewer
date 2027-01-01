@@ -18,14 +18,14 @@ Android does not natively render `.ORF` previews in most file managers or galler
 
 ## Download
 
-[![Download Latest APK](https://img.shields.io/badge/Download-APK%20v1.1.2-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
+[![Download Latest APK](https://img.shields.io/badge/Download-APK%20v1.2.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
 
 - **Latest Release:** [GitHub Releases](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
-- **Direct APK Download:** [`ORF-Viewer-v1.1.2.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.1.2/ORF-Viewer-v1.1.2.apk)
+- **Direct APK Download:** [`ORF-Viewer-v1.2.0.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.2.0/ORF-Viewer-v1.2.0.apk)
 - **Requirements:** Android 11 (API 30) or newer
 
 ### Installation
-1. Download `ORF-Viewer-v1.1.2.apk` on your Android device.
+1. Download `ORF-Viewer-v1.2.0.apk` on your Android device.
 2. Open the downloaded `.apk` file and allow installation from your browser/file manager if prompted.
 3. Launch **ORF Viewer** and grant **All files access** (`MANAGE_EXTERNAL_STORAGE`) so the app can browse folders and SD cards.
 4. *(Optional)* Tap any `.ORF` file in your Android file manager and choose **ORF Viewer → Always** to set it as your default viewer.
@@ -41,10 +41,8 @@ Android does not natively render `.ORF` previews in most file managers or galler
 - **Grid & List Views:** Switch seamlessly between thumbnail grid and detailed list view (file size & timestamp).
 - **Filter & Sort:** Dedicated filter sheet with checkboxes for file types (`ORF`, `JPEG`, `PNG/WebP`, `DNG`) — ideal for hiding `.JPG` duplicates when shooting RAW+JPG — plus sorting by date, name, or size.
 - **Full-Screen Swipe & Zoom Viewer:** Smooth horizontal swiping (`HorizontalPager`), pinch-to-zoom, double-tap zoom, and tap-to-hide UI chrome.
-- **Share & “Open with”:**
-  - **Share preview as JPG** (ready for WhatsApp, Instagram, Signal & social media)
-  - **Share original `.ORF`** or **Open with…** (hand off directly to Adobe Lightroom, Snapseed, Quick Share, Drive, etc.)
-  - **Export `.JPG`** directly next to the `.ORF` file
+- **Share & Export:** Share `.ORF` previews as `.JPG` (WhatsApp, Instagram, Signal), share original `.ORF` RAW files (Lightroom, Quick Share, Drive), or export `.JPG` copies.
+- **SD Card → Internal Storage Transfer:** Copy original `.ORF` / `.JPG` files or export `.JPG` previews from USB-OTG SD cards to any folder on your phone using the interactive **folder picker** (including **New folder**), duplicate conflict handling (**Save as copy `(2)`** / **Overwrite** / **Skip**), and an optional prompt to **delete originals from the SD card** after a successful copy.
 - **Multi-Select & Drag-to-Select Batch Actions:** Long-press and drag across tiles or rows (with edge auto-scroll) to select multiple photos in one gesture for batch sharing, JPG export, or deletion.
 - **Customizable Design:** Automatic system Light/Dark mode, 5 curated accent palettes + Material You dynamic colors (Android 12+), Night Blue or AMOLED Black dark background, and a dedicated **monochrome launcher icon** for Nothing OS / Material You themed icons.
 - **100% Offline & Private:** No `INTERNET` permission, no analytics, no cloud uploads.
@@ -70,3 +68,10 @@ ORF_KEY_ALIAS=... \
 ORF_KEY_PASSWORD=... \
 ./gradlew assembleRelease
 ```
+
+---
+
+## License
+
+Licensed under the [GNU General Public License v3.0](LICENSE).
+

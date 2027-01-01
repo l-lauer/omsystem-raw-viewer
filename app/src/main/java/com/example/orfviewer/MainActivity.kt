@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
 import android.provider.Settings
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
@@ -257,6 +259,12 @@ class MainActivity : ComponentActivity() {
                                 initialFile = openedExternal,
                                 allImages = siblings,
                                 imageLoader = imageLoader,
+                                saveTargetDir = FileShareHelper.getInternalDownloadDir(themeConfig.saveDirPath),
+                                onSaveTargetDirChange = { newDir ->
+                                    val updated = themeConfig.copy(saveDirPath = newDir.absolutePath)
+                                    themeConfig = updated
+                                    ThemePreferences.save(this, updated)
+                                },
                                 onClose = {
                                     externalOpenedFile.value = null
                                     if (!hasStoragePermission.value) finish()
@@ -572,6 +580,38 @@ private fun OrfFileManagerApp(
     var selectedPaths by remember { mutableStateOf(setOf<String>()) }
     var showBatchDeleteDialog by remember { mutableStateOf(false) }
     var showBatchShareSheet by remember { mutableStateOf(false) }
+    var showBatchSaveSheet by remember { mutableStateOf(false) }
+    var showFolderPicker by remember { mutableStateOf(false) }
+    var pendingBatchAction by remember { mutableStateOf<String?>(null) } // "copy" or "jpg"
+    var pendingBatchConflict by remember { mutableStateOf<Triple<List<File>, File, Int>?>(null) }
+    var copiedSourcesToConfirmDelete by remember { mutableStateOf<Pair<List<File>, String>?>(null) }
+
+    fun executeBatchCopy(filesToCopy: List<File>, chosenDir: File, policy: CopyConflictPolicy) {
+        val chosenLabel = FileShareHelper.formatDisplayPath(chosenDir)
+        scope.launch {
+            Toast.makeText(
+                context,
+                context.getString(R.string.toast_copying_count, filesToCopy.size, chosenLabel),
+                Toast.LENGTH_SHORT
+            ).show()
+            val copiedSources = FileShareHelper.copyFilesToInternalStorage(context, filesToCopy, chosenDir, policy)
+            selectedPaths = emptySet()
+            if (copiedSources.isNotEmpty()) {
+                copiedSourcesToConfirmDelete = copiedSources to chosenLabel
+            } else if (policy == CopyConflictPolicy.SKIP) {
+                Toast.makeText(context, context.getString(R.string.toast_all_skipped), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, context.getString(R.string.toast_copy_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val saveTargetDir = remember(themeConfig.saveDirPath) {
+        FileShareHelper.getInternalDownloadDir(themeConfig.saveDirPath)
+    }
+    val saveTargetLabel = remember(saveTargetDir) {
+        FileShareHelper.formatDisplayPath(saveTargetDir)
+    }
 
     val activeExtensions = remember(enabledTypes) {
         enabledTypes.flatMap { it.extensions }.toSet()
@@ -657,6 +697,10 @@ private fun OrfFileManagerApp(
             initialFile = selectedImage!!,
             allImages = imageList,
             imageLoader = imageLoader,
+            saveTargetDir = saveTargetDir,
+            onSaveTargetDirChange = { newDir ->
+                onThemeConfigChange(themeConfig.copy(saveDirPath = newDir.absolutePath))
+            },
             onClose = { selectedImage = null },
             onFileChanged = { refreshTrigger++ }
         )
@@ -926,28 +970,37 @@ private fun OrfFileManagerApp(
                             }) {
                                 Icon(Icons.Default.Share, contentDescription = stringResource(R.string.action_share))
                             }
-                            if (selectedEntries.any { it.isOrf }) {
+                            val isExternalDir = !currentDir.absolutePath.startsWith(internalRoot.absolutePath)
+                            if (isExternalDir || selectedEntries.any { it.isOrf }) {
                                 IconButton(onClick = {
-                                    val orfs = selectedEntries.filter { it.isOrf }.map { it.file }
-                                    scope.launch {
-                                        Toast.makeText(
-                                            context,
-                                            context.getString(R.string.toast_exporting_count, orfs.size),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                        val exported = withContext(Dispatchers.IO) {
-                                            orfs.count { OrfPreviewExtractor.exportPreviewToJpeg(context, it) != null }
+                                    if (isExternalDir) {
+                                        showBatchSaveSheet = true
+                                    } else {
+                                        val orfs = selectedEntries.filter { it.isOrf }.map { it.file }
+                                        scope.launch {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.toast_exporting_count, orfs.size),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            val exported = withContext(Dispatchers.IO) {
+                                                orfs.count { OrfPreviewExtractor.exportPreviewToJpeg(context, it, saveTargetDir) != null }
+                                            }
+                                            selectedPaths = emptySet()
+                                            refreshTrigger++
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.toast_exported_count, exported),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         }
-                                        selectedPaths = emptySet()
-                                        refreshTrigger++
-                                        Toast.makeText(
-                                            context,
-                                            context.getString(R.string.toast_exported_count, exported),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
                                     }
                                 }) {
-                                    Icon(Icons.Default.Download, contentDescription = stringResource(R.string.action_export_jpg))
+                                    Icon(
+                                        Icons.Default.Download,
+                                        contentDescription = if (isExternalDir) stringResource(R.string.action_save_to_device)
+                                        else stringResource(R.string.action_export_jpg)
+                                    )
                                 }
                             }
                             IconButton(onClick = { showBatchDeleteDialog = true }) {
@@ -1066,6 +1119,7 @@ private fun OrfFileManagerApp(
                     val latestItems by rememberUpdatedState(items)
                     val latestSelected by rememberUpdatedState(selectedPaths)
                     var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
+                    var suppressClickUntil by remember { mutableLongStateOf(0L) }
 
                     LaunchedEffect(currentDir) { listState.scrollToItem(0) }
                     LaunchedEffect(autoScrollSpeed) {
@@ -1099,6 +1153,7 @@ private fun OrfFileManagerApp(
                                             val idx = findListIndex(pos) ?: return@detectDragGesturesAfterLongPress
                                             val entry = latestItems.getOrNull(idx) ?: return@detectDragGesturesAfterLongPress
                                             if (entry.isDirectory) return@detectDragGesturesAfterLongPress
+                                            suppressClickUntil = SystemClock.uptimeMillis() + 400L
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             dragStartIdx = idx
                                             initialSelection = latestSelected
@@ -1110,10 +1165,12 @@ private fun OrfFileManagerApp(
                                             }
                                         },
                                         onDragEnd = {
+                                            suppressClickUntil = SystemClock.uptimeMillis() + 300L
                                             dragStartIdx = null
                                             autoScrollSpeed = 0f
                                         },
                                         onDragCancel = {
+                                            suppressClickUntil = SystemClock.uptimeMillis() + 300L
                                             dragStartIdx = null
                                             autoScrollSpeed = 0f
                                         },
@@ -1155,6 +1212,7 @@ private fun OrfFileManagerApp(
                                         isSelectionMode = isSelectionMode,
                                         isSelected = isSelected,
                                         onClick = {
+                                            if (SystemClock.uptimeMillis() < suppressClickUntil) return@ImageListRow
                                             if (isSelectionMode) {
                                                 selectedPaths = if (isSelected) {
                                                     selectedPaths - entry.file.absolutePath
@@ -1185,6 +1243,7 @@ private fun OrfFileManagerApp(
                     val latestItems by rememberUpdatedState(items)
                     val latestSelected by rememberUpdatedState(selectedPaths)
                     var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
+                    var suppressClickUntil by remember { mutableLongStateOf(0L) }
 
                     LaunchedEffect(currentDir) { gridState.scrollToItem(0) }
                     LaunchedEffect(autoScrollSpeed) {
@@ -1223,6 +1282,7 @@ private fun OrfFileManagerApp(
                                             val idx = findGridIndex(pos) ?: return@detectDragGesturesAfterLongPress
                                             val entry = latestItems.getOrNull(idx) ?: return@detectDragGesturesAfterLongPress
                                             if (entry.isDirectory) return@detectDragGesturesAfterLongPress
+                                            suppressClickUntil = SystemClock.uptimeMillis() + 400L
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             dragStartIdx = idx
                                             initialSelection = latestSelected
@@ -1234,10 +1294,12 @@ private fun OrfFileManagerApp(
                                             }
                                         },
                                         onDragEnd = {
+                                            suppressClickUntil = SystemClock.uptimeMillis() + 300L
                                             dragStartIdx = null
                                             autoScrollSpeed = 0f
                                         },
                                         onDragCancel = {
+                                            suppressClickUntil = SystemClock.uptimeMillis() + 300L
                                             dragStartIdx = null
                                             autoScrollSpeed = 0f
                                         },
@@ -1281,6 +1343,7 @@ private fun OrfFileManagerApp(
                                         isSelectionMode = isSelectionMode,
                                         isSelected = isSelected,
                                         onClick = {
+                                            if (SystemClock.uptimeMillis() < suppressClickUntil) return@ImageTile
                                             if (isSelectionMode) {
                                                 selectedPaths = if (isSelected) {
                                                     selectedPaths - entry.file.absolutePath
@@ -1322,9 +1385,122 @@ private fun OrfFileManagerApp(
     if (showSettingsSheet) {
         ThemeSettingsSheet(
             config = themeConfig,
+            saveTargetLabel = saveTargetLabel,
+            onChangeSaveTarget = { showFolderPicker = true },
             onConfigChange = onThemeConfigChange,
             onOpenAppDefaults = onOpenAppDefaults,
             onDismiss = { showSettingsSheet = false }
+        )
+    }
+
+    if (showBatchSaveSheet) {
+        SaveOptionsSheet(
+            hasOrf = selectedEntries.any { it.isOrf },
+            targetFolderLabel = saveTargetLabel,
+            onChangeTargetFolder = { showFolderPicker = true },
+            onSaveOriginal = {
+                showBatchSaveSheet = false
+                pendingBatchAction = "copy"
+                showFolderPicker = true
+            },
+            onExportJpg = {
+                showBatchSaveSheet = false
+                pendingBatchAction = "jpg"
+                showFolderPicker = true
+            },
+            onDismiss = { showBatchSaveSheet = false }
+        )
+    }
+
+    if (showFolderPicker) {
+        FolderPickerDialog(
+            initialDir = saveTargetDir,
+            onSelect = { chosenDir ->
+                onThemeConfigChange(themeConfig.copy(saveDirPath = chosenDir.absolutePath))
+                showFolderPicker = false
+                val chosenLabel = FileShareHelper.formatDisplayPath(chosenDir)
+                val action = pendingBatchAction
+                pendingBatchAction = null
+                if (action == "copy") {
+                    val filesToCopy = selectedFiles
+                    scope.launch {
+                        val conflicts = withContext(Dispatchers.IO) {
+                            FileShareHelper.countExistingConflicts(filesToCopy, chosenDir)
+                        }
+                        if (conflicts > 0) {
+                            pendingBatchConflict = Triple(filesToCopy, chosenDir, conflicts)
+                        } else {
+                            executeBatchCopy(filesToCopy, chosenDir, CopyConflictPolicy.KEEP_BOTH)
+                        }
+                    }
+                } else if (action == "jpg") {
+                    val orfs = selectedEntries.filter { it.isOrf }.map { it.file }
+                    scope.launch {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_exporting_count, orfs.size),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        val exported = withContext(Dispatchers.IO) {
+                            orfs.count { OrfPreviewExtractor.exportPreviewToJpeg(context, it, chosenDir) != null }
+                        }
+                        selectedPaths = emptySet()
+                        refreshTrigger++
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_exported_count, exported),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            },
+            onDismiss = {
+                pendingBatchAction = null
+                showFolderPicker = false
+            }
+        )
+    }
+
+    pendingBatchConflict?.let { (filesToCopy, targetDir, conflictCount) ->
+        CopyConflictDialog(
+            conflictCount = conflictCount,
+            targetFolderLabel = FileShareHelper.formatDisplayPath(targetDir),
+            onPolicySelected = { policy ->
+                pendingBatchConflict = null
+                executeBatchCopy(filesToCopy, targetDir, policy)
+            },
+            onDismiss = { pendingBatchConflict = null }
+        )
+    }
+
+    copiedSourcesToConfirmDelete?.let { (sources, targetLabel) ->
+        AlertDialog(
+            onDismissRequest = { copiedSourcesToConfirmDelete = null },
+            title = { Text(stringResource(R.string.delete_source_after_copy_title)) },
+            text = {
+                Text(stringResource(R.string.delete_source_after_copy_message, sources.size, targetLabel))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    copiedSourcesToConfirmDelete = null
+                    scope.launch {
+                        val deleted = withContext(Dispatchers.IO) {
+                            sources.count { it.delete() }
+                        }
+                        refreshTrigger++
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_deleted_count, deleted),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { copiedSourcesToConfirmDelete = null }) {
+                    Text(stringResource(R.string.action_keep))
+                }
+            }
         )
     }
 
@@ -1468,6 +1644,8 @@ private fun FilterSortSheet(
 @Composable
 private fun ThemeSettingsSheet(
     config: AppThemeConfig,
+    saveTargetLabel: String,
+    onChangeSaveTarget: () -> Unit,
     onConfigChange: (AppThemeConfig) -> Unit,
     onOpenAppDefaults: () -> Unit,
     onDismiss: () -> Unit
@@ -1587,6 +1765,31 @@ private fun ThemeSettingsSheet(
 
             HorizontalDivider()
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.save_target_folder_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = saveTargetLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(onClick = onChangeSaveTarget) {
+                    Text(stringResource(R.string.action_change))
+                }
+            }
+
+            HorizontalDivider()
+
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = stringResource(R.string.settings_default_app_title),
@@ -1616,6 +1819,322 @@ private fun ThemeSettingsSheet(
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SaveOptionsSheet(
+    hasOrf: Boolean,
+    targetFolderLabel: String,
+    onChangeTargetFolder: () -> Unit,
+    onSaveOriginal: () -> Unit,
+    onExportJpg: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.save_sheet_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                    .clickable(onClick = onChangeTargetFolder)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Folder,
+                    contentDescription = null,
+                    tint = Color(0xFFFFCA28),
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.save_target_folder_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = targetFolderLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(onClick = onChangeTargetFolder) {
+                    Text(stringResource(R.string.action_change))
+                }
+            }
+            SheetActionRow(
+                icon = Icons.Default.Download,
+                title = stringResource(R.string.save_original_title),
+                subtitle = stringResource(R.string.save_original_subtitle, targetFolderLabel),
+                onClick = onSaveOriginal
+            )
+            if (hasOrf) {
+                SheetActionRow(
+                    icon = Icons.Default.Image,
+                    title = stringResource(R.string.save_jpg_title),
+                    subtitle = stringResource(R.string.save_jpg_subtitle),
+                    onClick = onExportJpg
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CopyConflictDialog(
+    conflictCount: Int,
+    targetFolderLabel: String,
+    onPolicySelected: (CopyConflictPolicy) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (conflictCount == 1) stringResource(R.string.conflict_title_one)
+                else stringResource(R.string.conflict_title_many, conflictCount)
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.conflict_message, targetFolderLabel),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Button(
+                    onClick = { onPolicySelected(CopyConflictPolicy.KEEP_BOTH) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.conflict_keep_both))
+                }
+                OutlinedButton(
+                    onClick = { onPolicySelected(CopyConflictPolicy.OVERWRITE) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.conflict_overwrite))
+                }
+                OutlinedButton(
+                    onClick = { onPolicySelected(CopyConflictPolicy.SKIP) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.conflict_skip))
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun FolderPickerDialog(
+    initialDir: File,
+    onSelect: (File) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val internalRoot = remember { Environment.getExternalStorageDirectory() }
+    var browseDir by remember {
+        mutableStateOf(
+            if (initialDir.exists() && initialDir.isDirectory && initialDir.absolutePath.startsWith(internalRoot.absolutePath)) {
+                initialDir
+            } else {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+                    .takeIf { it.exists() } ?: internalRoot
+            }
+        )
+    }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var subfolders by remember { mutableStateOf<List<File>>(emptyList()) }
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+
+    LaunchedEffect(browseDir, refreshTick) {
+        subfolders = withContext(Dispatchers.IO) {
+            browseDir.listFiles().orEmpty()
+                .filter { it.isDirectory && !it.name.startsWith(".") }
+                .sortedBy { it.name.lowercase(Locale.ROOT) }
+        }
+    }
+
+    val canGoUp = browseDir.absolutePath != internalRoot.absolutePath && browseDir.parentFile != null
+
+    if (showNewFolderDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewFolderDialog = false },
+            title = { Text(stringResource(R.string.folder_picker_new_folder)) },
+            text = {
+                OutlinedTextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it },
+                    label = { Text(stringResource(R.string.folder_picker_new_folder_hint)) },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cleaned = newFolderName.trim().replace("/", "").replace("\\", "")
+                        if (cleaned.isNotEmpty()) {
+                            val created = File(browseDir, cleaned)
+                            if (created.exists() || created.mkdirs()) {
+                                browseDir = created
+                                refreshTick++
+                            }
+                        }
+                        newFolderName = ""
+                        showNewFolderDialog = false
+                    }
+                ) { Text(stringResource(R.string.action_create)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    newFolderName = ""
+                    showNewFolderDialog = false
+                }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.folder_picker_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = { showNewFolderDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Default.CreateNewFolder,
+                        contentDescription = stringResource(R.string.folder_picker_new_folder)
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 200.dp, max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (canGoUp) {
+                        IconButton(
+                            onClick = { browseDir = browseDir.parentFile ?: internalRoot },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.nav_back),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = FileShareHelper.formatDisplayPath(browseDir),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (subfolders.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.folder_picker_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        lazyListItems(subfolders, key = { it.absolutePath }) { folder ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { browseDir = folder }
+                                    .padding(horizontal = 8.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Folder,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFFCA28),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Text(
+                                    text = folder.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSelect(browseDir) }) {
+                Text(stringResource(R.string.folder_picker_select))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2210,6 +2729,8 @@ private fun FullScreenViewer(
     initialFile: File,
     allImages: List<File>,
     imageLoader: ImageLoader,
+    saveTargetDir: File,
+    onSaveTargetDirChange: (File) -> Unit,
     onClose: () -> Unit,
     onFileChanged: () -> Unit
 ) {
@@ -2224,12 +2745,38 @@ private fun FullScreenViewer(
     val pagerState = rememberPagerState(initialPage = initialIndex) { safeImages.size }
     val currentFile = safeImages.getOrNull(pagerState.currentPage) ?: initialFile
     val isOrf = currentFile.extension.equals("orf", ignoreCase = true)
+    val isExternalFile = FileShareHelper.isExternalStorageFile(currentFile)
+    val saveTargetLabel = remember(saveTargetDir) { FileShareHelper.formatDisplayPath(saveTargetDir) }
 
     var isZoomed by remember { mutableStateOf(false) }
     var showChrome by remember { mutableStateOf(true) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
+    var showSaveSheet by remember { mutableStateOf(false) }
+    var showFolderPicker by remember { mutableStateOf(false) }
+    var pendingSingleAction by remember { mutableStateOf<String?>(null) } // "copy" or "jpg"
+    var pendingSingleConflict by remember { mutableStateOf<Pair<File, File>?>(null) }
+    var copiedSingleToConfirmDelete by remember { mutableStateOf<Pair<File, String>?>(null) }
     var showExifSheet by remember { mutableStateOf(false) }
+
+    fun executeSingleCopy(fileToCopy: File, chosenDir: File, policy: CopyConflictPolicy) {
+        val chosenLabel = FileShareHelper.formatDisplayPath(chosenDir)
+        scope.launch {
+            Toast.makeText(
+                context,
+                context.getString(R.string.toast_copying_count, 1, chosenLabel),
+                Toast.LENGTH_SHORT
+            ).show()
+            val copiedSources = FileShareHelper.copyFilesToInternalStorage(context, listOf(fileToCopy), chosenDir, policy)
+            if (copiedSources.isNotEmpty()) {
+                copiedSingleToConfirmDelete = copiedSources.first() to chosenLabel
+            } else if (policy == CopyConflictPolicy.SKIP) {
+                Toast.makeText(context, context.getString(R.string.toast_all_skipped), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, context.getString(R.string.toast_copy_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     var exifInfo by remember { mutableStateOf<ImageExifInfo?>(null) }
 
     LaunchedEffect(pagerState.currentPage) {
@@ -2350,28 +2897,33 @@ private fun FullScreenViewer(
                     label = stringResource(R.string.action_share),
                     onClick = { showShareSheet = true }
                 )
-                if (isOrf) {
+                if (isExternalFile || isOrf) {
                     ViewerActionButton(
                         icon = Icons.Default.Download,
-                        label = stringResource(R.string.action_jpg_export_short),
+                        label = if (isExternalFile) stringResource(R.string.action_save_to_device)
+                        else stringResource(R.string.action_jpg_export_short),
                         onClick = {
-                            scope.launch {
-                                val saved = withContext(Dispatchers.IO) {
-                                    OrfPreviewExtractor.exportPreviewToJpeg(context, currentFile)
-                                }
-                                if (saved != null) {
-                                    onFileChanged()
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.toast_saved_file, saved.name),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.toast_export_failed),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                            if (isExternalFile) {
+                                showSaveSheet = true
+                            } else {
+                                scope.launch {
+                                    val saved = withContext(Dispatchers.IO) {
+                                        OrfPreviewExtractor.exportPreviewToJpeg(context, currentFile, saveTargetDir)
+                                    }
+                                    if (saved != null) {
+                                        onFileChanged()
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.toast_saved_file, saved.name),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.toast_export_failed),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 }
                             }
                         }
@@ -2384,6 +2936,116 @@ private fun FullScreenViewer(
                 )
             }
         }
+    }
+
+    if (showSaveSheet) {
+        SaveOptionsSheet(
+            hasOrf = isOrf,
+            targetFolderLabel = saveTargetLabel,
+            onChangeTargetFolder = { showFolderPicker = true },
+            onSaveOriginal = {
+                showSaveSheet = false
+                pendingSingleAction = "copy"
+                showFolderPicker = true
+            },
+            onExportJpg = {
+                showSaveSheet = false
+                pendingSingleAction = "jpg"
+                showFolderPicker = true
+            },
+            onDismiss = { showSaveSheet = false }
+        )
+    }
+
+    if (showFolderPicker) {
+        FolderPickerDialog(
+            initialDir = saveTargetDir,
+            onSelect = { chosenDir ->
+                onSaveTargetDirChange(chosenDir)
+                showFolderPicker = false
+                val chosenLabel = FileShareHelper.formatDisplayPath(chosenDir)
+                val action = pendingSingleAction
+                pendingSingleAction = null
+                if (action == "copy") {
+                    scope.launch {
+                        val conflicts = withContext(Dispatchers.IO) {
+                            FileShareHelper.countExistingConflicts(listOf(currentFile), chosenDir)
+                        }
+                        if (conflicts > 0) {
+                            pendingSingleConflict = currentFile to chosenDir
+                        } else {
+                            executeSingleCopy(currentFile, chosenDir, CopyConflictPolicy.KEEP_BOTH)
+                        }
+                    }
+                } else if (action == "jpg") {
+                    scope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            OrfPreviewExtractor.exportPreviewToJpeg(context, currentFile, chosenDir)
+                        }
+                        if (saved != null) {
+                            onFileChanged()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.toast_saved_file, saved.name),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.toast_export_failed),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+            },
+            onDismiss = {
+                pendingSingleAction = null
+                showFolderPicker = false
+            }
+        )
+    }
+
+    pendingSingleConflict?.let { (fileToCopy, targetDir) ->
+        CopyConflictDialog(
+            conflictCount = 1,
+            targetFolderLabel = FileShareHelper.formatDisplayPath(targetDir),
+            onPolicySelected = { policy ->
+                pendingSingleConflict = null
+                executeSingleCopy(fileToCopy, targetDir, policy)
+            },
+            onDismiss = { pendingSingleConflict = null }
+        )
+    }
+
+    copiedSingleToConfirmDelete?.let { (sourceFile, targetLabel) ->
+        AlertDialog(
+            onDismissRequest = { copiedSingleToConfirmDelete = null },
+            title = { Text(stringResource(R.string.delete_source_after_copy_title)) },
+            text = {
+                Text(stringResource(R.string.delete_source_after_copy_message, 1, targetLabel))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    copiedSingleToConfirmDelete = null
+                    scope.launch {
+                        val deleted = withContext(Dispatchers.IO) { sourceFile.delete() }
+                        if (deleted) {
+                            Toast.makeText(context, context.getString(R.string.toast_deleted), Toast.LENGTH_SHORT).show()
+                            onFileChanged()
+                            onClose()
+                        } else {
+                            Toast.makeText(context, context.getString(R.string.toast_delete_failed), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { copiedSingleToConfirmDelete = null }) {
+                    Text(stringResource(R.string.action_keep))
+                }
+            }
+        )
     }
 
     if (showShareSheet) {

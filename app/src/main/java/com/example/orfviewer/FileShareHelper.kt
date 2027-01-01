@@ -2,6 +2,7 @@ package com.example.orfviewer
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Environment
 import android.provider.OpenableColumns
@@ -9,9 +10,93 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 
+enum class CopyConflictPolicy {
+    KEEP_BOTH,
+    OVERWRITE,
+    SKIP
+}
+
 object FileShareHelper {
+
+    fun getInternalDownloadDir(customPath: String = ""): File {
+        if (customPath.isNotBlank()) {
+            val customDir = File(customPath)
+            if (customDir.exists() || customDir.mkdirs()) {
+                return customDir
+            }
+        }
+        val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+        return File(pictures, "ORF Viewer").apply { if (!exists()) mkdirs() }
+    }
+
+    fun formatDisplayPath(dir: File): String {
+        val internalRoot = Environment.getExternalStorageDirectory().absolutePath
+        return dir.absolutePath.removePrefix(internalRoot).ifEmpty { "/" }
+    }
+
+    fun isExternalStorageFile(file: File): Boolean {
+        val internalRoot = Environment.getExternalStorageDirectory().absolutePath
+        return !file.absolutePath.startsWith(internalRoot)
+    }
+
+    fun countExistingConflicts(files: List<File>, targetDir: File): Int {
+        if (!targetDir.exists()) return 0
+        return files.count { source ->
+            val target = File(targetDir, source.name)
+            target.absolutePath != source.absolutePath && target.exists()
+        }
+    }
+
+    suspend fun copyFilesToInternalStorage(
+        context: Context,
+        files: List<File>,
+        targetDir: File = getInternalDownloadDir(),
+        conflictPolicy: CopyConflictPolicy = CopyConflictPolicy.KEEP_BOTH
+    ): List<File> = withContext(Dispatchers.IO) {
+        if (!targetDir.exists()) targetDir.mkdirs()
+        val copiedSources = mutableListOf<File>()
+        val scannedPaths = mutableListOf<String>()
+        for (source in files) {
+            if (!source.exists() || !source.canRead()) continue
+            try {
+                var target = File(targetDir, source.name)
+                if (target.absolutePath == source.absolutePath) continue
+                if (target.exists()) {
+                    when (conflictPolicy) {
+                        CopyConflictPolicy.SKIP -> continue
+                        CopyConflictPolicy.OVERWRITE -> { /* overwrite in place */ }
+                        CopyConflictPolicy.KEEP_BOTH -> {
+                            val base = source.nameWithoutExtension
+                            val ext = source.extension
+                            var idx = 2
+                            while (target.exists()) {
+                                val candidateName = if (ext.isNotEmpty()) "$base ($idx).$ext" else "$base ($idx)"
+                                target = File(targetDir, candidateName)
+                                idx++
+                            }
+                        }
+                    }
+                }
+                FileInputStream(source).use { input ->
+                    FileOutputStream(target).use { output ->
+                        input.copyTo(output, bufferSize = 64 * 1024)
+                    }
+                }
+                target.setLastModified(source.lastModified())
+                scannedPaths.add(target.absolutePath)
+                copiedSources.add(source)
+            } catch (_: Exception) {
+                // Continue copying remaining files
+            }
+        }
+        if (scannedPaths.isNotEmpty()) {
+            MediaScannerConnection.scanFile(context, scannedPaths.toTypedArray(), null, null)
+        }
+        copiedSources
+    }
 
     fun getUriForFile(context: Context, file: File): Uri {
         val authority = "${context.packageName}.fileprovider"

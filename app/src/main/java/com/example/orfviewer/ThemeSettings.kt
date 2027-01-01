@@ -131,7 +131,8 @@ data class AppThemeConfig(
     val mode: ThemeMode = ThemeMode.SYSTEM,
     val accent: AccentPalette = AccentPalette.OCEAN_BLUE,
     val darkBg: DarkBackgroundStyle = DarkBackgroundStyle.NAVY,
-    val viewMode: ViewMode = ViewMode.GRID
+    val viewMode: ViewMode = ViewMode.GRID,
+    val saveDirPath: String = ""
 )
 
 object ThemePreferences {
@@ -140,6 +141,7 @@ object ThemePreferences {
     private const val KEY_ACCENT = "accent_palette"
     private const val KEY_DARK_BG = "dark_bg_style"
     private const val KEY_VIEW_MODE = "view_mode"
+    private const val KEY_SAVE_DIR = "save_dir_path"
 
     fun load(context: Context): AppThemeConfig {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -155,7 +157,14 @@ object ThemePreferences {
         val viewMode = prefs.getString(KEY_VIEW_MODE, null)
             ?.let { runCatching { ViewMode.valueOf(it) }.getOrNull() }
             ?: ViewMode.GRID
-        return AppThemeConfig(mode = mode, accent = accent, darkBg = darkBg, viewMode = viewMode)
+        val saveDirPath = prefs.getString(KEY_SAVE_DIR, "").orEmpty()
+        return AppThemeConfig(
+            mode = mode,
+            accent = accent,
+            darkBg = darkBg,
+            viewMode = viewMode,
+            saveDirPath = saveDirPath
+        )
     }
 
     fun save(context: Context, config: AppThemeConfig) {
@@ -165,6 +174,7 @@ object ThemePreferences {
             .putString(KEY_ACCENT, config.accent.name)
             .putString(KEY_DARK_BG, config.darkBg.name)
             .putString(KEY_VIEW_MODE, config.viewMode.name)
+            .putString(KEY_SAVE_DIR, config.saveDirPath)
             .apply()
     }
 }

@@ -18,14 +18,14 @@ Android zeigt in den meisten Dateimanagern und Galerien keine Vorschauen für `.
 
 ## Download
 
-[![Aktuelle APK herunterladen](https://img.shields.io/badge/Download-APK%20v1.1.2-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
+[![Aktuelle APK herunterladen](https://img.shields.io/badge/Download-APK%20v1.2.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
 
 - **Aktuelles Release:** [GitHub Releases](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
-- **Direkter APK-Download:** [`ORF-Viewer-v1.1.2.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.1.2/ORF-Viewer-v1.1.2.apk)
+- **Direkter APK-Download:** [`ORF-Viewer-v1.2.0.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.2.0/ORF-Viewer-v1.2.0.apk)
 - **Voraussetzung:** Android 11 (API 30) oder neuer
 
 ### Installation
-1. Lade `ORF-Viewer-v1.1.2.apk` auf dein Android-Smartphone herunter.
+1. Lade `ORF-Viewer-v1.2.0.apk` auf dein Android-Smartphone herunter.
 2. Öffne die `.apk`-Datei und erlaube bei Bedarf die Installation aus deinem Browser/Dateimanager.
 3. Starte **ORF Viewer** und erteile den **Zugriff auf alle Dateien** (`MANAGE_EXTERNAL_STORAGE`), damit Ordner und SD-Karten gelesen werden können.
 4. *(Optional)* Tippe in deinem Android-Dateimanager auf eine `.ORF`-Datei und wähle **ORF Viewer → Immer**, um die App als Standard-Viewer festzulegen.
@@ -41,10 +41,8 @@ Android zeigt in den meisten Dateimanagern und Galerien keine Vorschauen für `.
 - **Raster- & Listenansicht:** Direkt umschaltbar zwischen Kachel-Grid und kompakter Listenansicht mit Dateigröße und Änderungsdatum.
 - **Filter & Sortierung:** Eigenes Filtermenü mit Häkchen für Dateitypen (`ORF`, `JPEG`, `PNG/WebP`, `DNG`) — perfekt zum Ausblenden von `.JPG`-Duplikaten bei RAW+JPG — sowie Sortierung nach Datum, Name oder Größe.
 - **Vollbild-Viewer mit Wischen & Zoom:** Flüssiges Blättern per Wischen (`HorizontalPager`), Pinch-to-Zoom, Doppeltipp-Zoom und Einmal-Tipp zum Ausblenden der Menüleisten.
-- **Teilen & „Öffnen mit“:**
-  - **Vorschau als JPG teilen** (ideal für WhatsApp, Instagram, Signal & Social Media)
-  - **Original-`.ORF` teilen** oder **Öffnen mit…** (direkte Übergabe an Adobe Lightroom, Snapseed, Quick Share, Drive usw.)
-  - **`.JPG`-Export** direkt im selben Ordner
+- **Teilen & Export:** Vorschau als `.JPG` teilen (WhatsApp, Instagram, Signal), Original-`.ORF`-RAWs teilen (Lightroom, Quick Share, Drive) oder `.JPG`-Kopien exportieren.
+- **SD-Karte → Interner Speicher:** Original-`.ORF`/`.JPG`-Dateien oder `.JPG`-Vorschauen direkt von USB-OTG-SD-Karten in einen frei wählbaren Zielordner kopieren (interaktiver **Ordner-Picker** inkl. **Neuer Ordner**), mit Konflikt-Prüfung (**Als Kopie „(2)“** / **Überschreiben** / **Überspringen**) und optionaler Nachfrage zum **Löschen der Originale auf der SD-Karte** nach erfolgreichem Kopieren.
 - **Mehrfachauswahl mit Drag-to-Select:** Langes Drücken und Ziehen über mehrere Bilder (inkl. automatischem Rand-Scrollen) zum schnellen gesammelten Teilen, Exportieren oder Löschen.
 - **Anpassbares Design:** Automatischer Hell-/Dunkelmodus, 5 Farbakzent-Paletten + Material You (ab Android 12), Nachtblau- oder AMOLED-Schwarz-Hintergrund sowie ein optimiertes **Monochrome-Icon** für Nothing OS / Material You Themed Icons.
 - **100 % Offline & Datenschutzfreundlich:** Keine `INTERNET`-Berechtigung, kein Tracking, keine Cloud.
@@ -70,3 +68,10 @@ ORF_KEY_ALIAS=... \
 ORF_KEY_PASSWORD=... \
 ./gradlew assembleRelease
 ```
+
+---
+
+## Lizenz
+
+Veröffentlicht unter der [GNU General Public License v3.0](LICENSE).
+

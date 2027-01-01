@@ -47,6 +47,7 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_open_with">Open with</string>
     <string name="action_jpg_export_short">JPG Export</string>
+    <string name="action_save_to_device">Save to device</string>
     <string name="action_exif_info">EXIF Info</string>
 
     <!-- Delete dialogs -->
@@ -65,6 +66,32 @@
     <string name="toast_export_failed">Export failed</string>
     <string name="toast_preparing_jpg">Preparing JPG preview…</string>
     <string name="toast_share_failed">Share failed</string>
+    <string name="toast_copying_count">Copying %1$d file(s) to %2$s…</string>
+    <string name="toast_copied_count">%1$d saved to %2$s</string>
+    <string name="toast_copy_failed">Save to device failed</string>
+    <string name="save_sheet_title">Save / Export</string>
+    <string name="save_target_folder_label">Target folder</string>
+    <string name="action_change">Change</string>
+    <string name="save_original_title">Save original file(s) to device</string>
+    <string name="save_original_subtitle">Copies into %1$s</string>
+    <string name="save_jpg_title">Export preview as JPG</string>
+    <string name="save_jpg_subtitle">Saves a ready-to-use .JPG copy</string>
+    <string name="folder_picker_title">Choose target folder</string>
+    <string name="folder_picker_select">Use this folder</string>
+    <string name="folder_picker_new_folder">New folder</string>
+    <string name="folder_picker_new_folder_hint">Folder name</string>
+    <string name="action_create">Create</string>
+    <string name="folder_picker_empty">No subfolders here</string>
+    <string name="delete_source_after_copy_title">Delete originals on SD card?</string>
+    <string name="delete_source_after_copy_message">%1$d file(s) were saved to %2$s. Do you want to delete the originals from the SD card?</string>
+    <string name="action_keep">Keep</string>
+    <string name="conflict_title_one">File already exists</string>
+    <string name="conflict_title_many">%1$d files already exist</string>
+    <string name="conflict_message">One or more files already exist in %1$s. How would you like to proceed?</string>
+    <string name="conflict_keep_both">Save as copy “(2)”</string>
+    <string name="conflict_overwrite">Overwrite</string>
+    <string name="conflict_skip">Skip existing</string>
+    <string name="toast_all_skipped">All files already exist (skipped)</string>
 
     <!-- Filter & Sort sheet -->
     <string name="filter_title">Filter &amp; Sort</string>

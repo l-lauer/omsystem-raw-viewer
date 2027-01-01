@@ -546,10 +546,16 @@ object OrfPreviewExtractor {
         }
     }
 
-    fun exportPreviewToJpeg(context: Context, orfFile: File): File? {
+    fun exportPreviewToJpeg(context: Context, orfFile: File, fallbackTargetDir: File? = null): File? {
         val preview = extractPreview(orfFile) ?: return null
         val (bitmap, _) = decodeBitmap(preview, 0, 0) ?: return null
-        val outFile = File(orfFile.parentFile, "${orfFile.nameWithoutExtension}_preview.jpg")
+        val defaultDir = fallbackTargetDir ?: FileShareHelper.getInternalDownloadDir()
+        val targetDir = if (FileShareHelper.isExternalStorageFile(orfFile) || orfFile.parentFile?.canWrite() != true) {
+            defaultDir.apply { if (!exists()) mkdirs() }
+        } else {
+            orfFile.parentFile ?: defaultDir.apply { if (!exists()) mkdirs() }
+        }
+        val outFile = File(targetDir, "${orfFile.nameWithoutExtension}_preview.jpg")
         return try {
             FileOutputStream(outFile).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
