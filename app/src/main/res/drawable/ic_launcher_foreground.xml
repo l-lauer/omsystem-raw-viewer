@@ -1,129 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Scaled (0.175x) and centered so the 512x512 artwork sits cleanly within the 66dp safe zone -->
-    <group
-        android:scaleX="0.175"
-        android:scaleY="0.175"
-        android:translateX="8.85"
-        android:translateY="10.075">
 
-        <!-- Folder tab -->
-        <path android:pathData="M116,205 V156 A24,24 0 0 1 140,132 H214 C230,132 238,158 256,158 H372 A24,24 0 0 1 396,182 V205 Z">
-            <aapt:attr name="android:fillColor">
-                <gradient
-                    android:endX="256"
-                    android:endY="205"
-                    android:startX="256"
-                    android:startY="132"
-                    android:type="linear">
-                    <item
-                        android:color="#FFFFD54F"
-                        android:offset="0.0" />
-                    <item
-                        android:color="#FFF5A623"
-                        android:offset="1.0" />
-                </gradient>
-            </aapt:attr>
-        </path>
+    <!-- Kamera-Gehäuse mit echten Aussparungen für Linse & Sucherpunkt -->
+    <path
+        android:fillColor="#F5F5F5"
+        android:fillType="evenOdd"
+        android:pathData="M35,36 L43,36 L46,31.5 Q47,30 49,30 L59,30 Q61,30 62,31.5 L65,36 L73,36 Q77,36 77,40 L77,59 Q77,63 73,63 L35,63 Q31,63 31,59 L31,40 Q31,36 35,36 Z M44.5,49.5 a9.5,9.5 0 1,0 19,0 a9.5,9.5 0 1,0 -19,0 Z M70,41.5 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 Z" />
 
-        <!-- Folder body -->
-        <path
-            android:pathData="M144,170 H368 A28,28 0 0 1 396,198 V340 A28,28 0 0 1 368,368 H144 A28,28 0 0 1 116,340 V198 A28,28 0 0 1 144,170 Z"
-            android:strokeColor="#FF3B4D6B"
-            android:strokeWidth="3">
-            <aapt:attr name="android:fillColor">
-                <gradient
-                    android:endX="256"
-                    android:endY="368"
-                    android:startX="256"
-                    android:startY="170"
-                    android:type="linear">
-                    <item
-                        android:color="#FF27364F"
-                        android:offset="0.0" />
-                    <item
-                        android:color="#FF162032"
-                        android:offset="1.0" />
-                </gradient>
-            </aapt:attr>
-        </path>
+    <!-- Neutralgrauer Objektivring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#D4D4D4"
+        android:strokeWidth="1.8"
+        android:pathData="M48.2,49.5 a5.8,5.8 0 1,0 11.6,0 a5.8,5.8 0 1,0 -11.6,0 Z" />
 
-        <!-- Camera status dot -->
-        <path
-            android:fillColor="#FF475569"
-            android:pathData="M358,200 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" />
+    <!-- Dezenter Lichtreflex -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50.9,47.5 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0 Z" />
 
-        <!-- Lens outer ring -->
-        <path
-            android:fillColor="#FF0B1120"
-            android:pathData="M184,268 a62,62 0 1,0 124,0 a62,62 0 1,0 -124,0 Z"
-            android:strokeColor="#FF94A3B8"
-            android:strokeWidth="8" />
-
-        <!-- Lens glass gradient -->
-        <path android:pathData="M202,268 a44,44 0 1,0 88,0 a44,44 0 1,0 -88,0 Z">
-            <aapt:attr name="android:fillColor">
-                <gradient
-                    android:endX="290"
-                    android:endY="312"
-                    android:startX="202"
-                    android:startY="224"
-                    android:type="linear">
-                    <item
-                        android:color="#FF2979FF"
-                        android:offset="0.0" />
-                    <item
-                        android:color="#FF0D47A1"
-                        android:offset="1.0" />
-                </gradient>
-            </aapt:attr>
-        </path>
-
-        <!-- Lens inner pupil -->
-        <path
-            android:fillColor="#FF090E1A"
-            android:pathData="M225,268 a21,21 0 1,0 42,0 a21,21 0 1,0 -42,0 Z" />
-
-        <!-- Lens specular highlights -->
-        <path
-            android:fillAlpha="0.85"
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M223,252 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0 Z" />
-        <path
-            android:fillAlpha="0.65"
-            android:fillColor="#FF90CAF9"
-            android:pathData="M257.5,282 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
-
-        <!-- ORF badge -->
-        <path
-            android:fillColor="#FF1565C0"
-            android:pathData="M290,308 H382 A16,16 0 0 1 398,324 V350 A16,16 0 0 1 382,366 H290 A16,16 0 0 1 274,350 V324 A16,16 0 0 1 290,308 Z"
-            android:strokeColor="#FF0F172A"
-            android:strokeWidth="7" />
-
-        <!-- ORF letters -->
-        <path
-            android:pathData="M307,324 A9,9 0 0 1 316,333 V341 A9,9 0 0 1 307,350 A9,9 0 0 1 298,341 V333 A9,9 0 0 1 307,324 Z"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="5.5" />
-        <path
-            android:pathData="M329,350 V324 H338.5 A7.5,7.5 0 0 1 338.5,339 H329 M338.5,339 L346,350"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="5.5" />
-        <path
-            android:pathData="M359,350 V324 H374 M359,337 H371"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="5.5" />
-    </group>
+    <!-- Vektor-Schriftzug "ORF" -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E5E5E5"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M40.25,72.25 A3.25,3.25 0 0,1 46.75,72.25 L46.75,74.75 A3.25,3.25 0 0,1 40.25,74.75 Z M51.25,78 L51.25,69 L54.65,69 A2.4,2.4 0 0,1 54.65,73.8 L51.25,73.8 M54.45,73.8 L57.25,78 M61.75,78 L61.75,69 L67.75,69 M61.75,73.5 L66.45,73.5" />
 </vector>

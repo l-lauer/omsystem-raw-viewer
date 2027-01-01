@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Kamera-Silhouette mit ausgestanzter Linse und Sucherpunkt (Nothing OS / Material You) -->
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M35,36 L43,36 L46,31.5 Q47,30 49,30 L59,30 Q61,30 62,31.5 L65,36 L73,36 Q77,36 77,40 L77,59 Q77,63 73,63 L35,63 Q31,63 31,59 L31,40 Q31,36 35,36 Z M44.5,49.5 a9.5,9.5 0 1,0 19,0 a9.5,9.5 0 1,0 -19,0 Z M70,41.5 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 Z" />
+
+    <!-- Klarer Linsenkern mit breitem transparentem Abstand -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M48.8,49.5 a5.2,5.2 0 1,0 10.4,0 a5.2,5.2 0 1,0 -10.4,0 Z" />
+
+    <!-- Kräftigerer Vektor-Schriftzug "ORF" -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#000000"
+        android:strokeWidth="2.3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M40.25,72.25 A3.25,3.25 0 0,1 46.75,72.25 L46.75,74.75 A3.25,3.25 0 0,1 40.25,74.75 Z M51.25,78 L51.25,69 L54.65,69 A2.4,2.4 0 0,1 54.65,73.8 L51.25,73.8 M54.45,73.8 L57.25,78 M61.75,78 L61.75,69 L67.75,69 M61.75,73.5 L66.45,73.5" />
+</vector>
