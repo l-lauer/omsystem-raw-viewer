@@ -124,10 +124,9 @@ private enum class SortOrder(@StringRes val labelRes: Int) {
 }
 
 private enum class FileTypeFilter(@StringRes val labelRes: Int, val extensions: Set<String>) {
-    ORF(R.string.file_type_orf, setOf("orf")),
+    RAW(R.string.file_type_orf, RawPreviewExtractor.RAW_EXTENSIONS),
     JPEG(R.string.file_type_jpeg, setOf("jpg", "jpeg")),
-    PNG_WEBP(R.string.file_type_png_webp, setOf("png", "webp")),
-    DNG(R.string.file_type_dng, setOf("dng"))
+    PNG_WEBP(R.string.file_type_png_webp, setOf("png", "webp"))
 }
 
 class MainActivity : ComponentActivity() {
@@ -203,7 +202,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val imageLoader = ImageLoader.Builder(this)
-            .components { add(OrfFetcher.Factory()) }
+            .components { add(RawFetcher.Factory()) }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.25)
@@ -336,7 +335,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val SUPPORTED_EXTENSIONS = setOf("orf", "jpg", "jpeg", "png", "webp", "dng")
+private val STANDARD_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+private val SUPPORTED_EXTENSIONS = RawPreviewExtractor.RAW_EXTENSIONS + STANDARD_IMAGE_EXTENSIONS
 
 private fun isSupportedImage(file: File): Boolean =
     file.isFile && file.extension.lowercase(Locale.ROOT) in SUPPORTED_EXTENSIONS
@@ -362,7 +362,8 @@ private data class FileEntry(
     val name: String,
     val size: Long,
     val lastModified: Long,
-    val isOrf: Boolean
+    val isRaw: Boolean,
+    val badgeText: String
 )
 
 private fun getStorageVolumes(context: Context): List<StorageVolumeInfo> {
@@ -642,13 +643,15 @@ private fun OrfFileManagerApp(
                                 name = name,
                                 size = 0L,
                                 lastModified = 0L,
-                                isOrf = false
+                                isRaw = false,
+                                badgeText = ""
                             )
                         )
                     }
                 } else {
                     val ext = f.extension.lowercase(Locale.ROOT)
                     if (ext in activeExtensions) {
+                        val isRaw = ext in RawPreviewExtractor.RAW_EXTENSIONS
                         images.add(
                             FileEntry(
                                 file = f,
@@ -656,7 +659,8 @@ private fun OrfFileManagerApp(
                                 name = name,
                                 size = f.length(),
                                 lastModified = f.lastModified(),
-                                isOrf = ext == "orf"
+                                isRaw = isRaw,
+                                badgeText = if (isRaw) ext.uppercase(Locale.ROOT) else ""
                             )
                         )
                     }
@@ -723,10 +727,10 @@ private fun OrfFileManagerApp(
             )
         }
         if (imageCount > 0) {
-            val onlyOrf = enabledTypes == setOf(FileTypeFilter.ORF)
+            val onlyRaw = enabledTypes == setOf(FileTypeFilter.RAW)
             add(
                 when {
-                    onlyOrf -> stringResource(R.string.count_orf, imageCount)
+                    onlyRaw -> stringResource(R.string.count_orf, imageCount)
                     imageCount == 1 -> stringResource(R.string.count_image_one)
                     else -> stringResource(R.string.count_image_many, imageCount)
                 }
@@ -962,7 +966,7 @@ private fun OrfFileManagerApp(
                                 Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.action_select_all))
                             }
                             IconButton(onClick = {
-                                if (selectedEntries.any { it.isOrf }) {
+                                if (selectedEntries.any { it.isRaw }) {
                                     showBatchShareSheet = true
                                 } else {
                                     FileShareHelper.shareOriginal(context, selectedFiles)
@@ -971,20 +975,20 @@ private fun OrfFileManagerApp(
                                 Icon(Icons.Default.Share, contentDescription = stringResource(R.string.action_share))
                             }
                             val isExternalDir = !currentDir.absolutePath.startsWith(internalRoot.absolutePath)
-                            if (isExternalDir || selectedEntries.any { it.isOrf }) {
+                            if (isExternalDir || selectedEntries.any { it.isRaw }) {
                                 IconButton(onClick = {
                                     if (isExternalDir) {
                                         showBatchSaveSheet = true
                                     } else {
-                                        val orfs = selectedEntries.filter { it.isOrf }.map { it.file }
+                                        val raws = selectedEntries.filter { it.isRaw }.map { it.file }
                                         scope.launch {
                                             Toast.makeText(
                                                 context,
-                                                context.getString(R.string.toast_exporting_count, orfs.size),
+                                                context.getString(R.string.toast_exporting_count, raws.size),
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                             val exported = withContext(Dispatchers.IO) {
-                                                orfs.count { OrfPreviewExtractor.exportPreviewToJpeg(context, it, saveTargetDir) != null }
+                                                raws.count { RawPreviewExtractor.exportPreviewToJpeg(context, it, saveTargetDir) != null }
                                             }
                                             selectedPaths = emptySet()
                                             refreshTrigger++
@@ -1395,7 +1399,7 @@ private fun OrfFileManagerApp(
 
     if (showBatchSaveSheet) {
         SaveOptionsSheet(
-            hasOrf = selectedEntries.any { it.isOrf },
+            hasOrf = selectedEntries.any { it.isRaw },
             targetFolderLabel = saveTargetLabel,
             onChangeTargetFolder = { showFolderPicker = true },
             onSaveOriginal = {
@@ -1434,15 +1438,15 @@ private fun OrfFileManagerApp(
                         }
                     }
                 } else if (action == "jpg") {
-                    val orfs = selectedEntries.filter { it.isOrf }.map { it.file }
+                    val raws = selectedEntries.filter { it.isRaw }.map { it.file }
                     scope.launch {
                         Toast.makeText(
                             context,
-                            context.getString(R.string.toast_exporting_count, orfs.size),
+                            context.getString(R.string.toast_exporting_count, raws.size),
                             Toast.LENGTH_SHORT
                         ).show()
                         val exported = withContext(Dispatchers.IO) {
-                            orfs.count { OrfPreviewExtractor.exportPreviewToJpeg(context, it, chosenDir) != null }
+                            raws.count { RawPreviewExtractor.exportPreviewToJpeg(context, it, chosenDir) != null }
                         }
                         selectedPaths = emptySet()
                         refreshTrigger++
@@ -1507,7 +1511,7 @@ private fun OrfFileManagerApp(
     if (showBatchShareSheet) {
         ShareOptionsSheet(
             fileCount = selectedFiles.size,
-            hasOrf = selectedFiles.any { it.extension.equals("orf", ignoreCase = true) },
+            hasOrf = selectedEntries.any { it.isRaw },
             onShareJpeg = {
                 showBatchShareSheet = false
                 scope.launch {
@@ -1557,7 +1561,7 @@ private fun FilterSortSheet(
                     fontWeight = FontWeight.Bold
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { onEnabledTypesChange(setOf(FileTypeFilter.ORF)) }) {
+                    TextButton(onClick = { onEnabledTypesChange(setOf(FileTypeFilter.RAW)) }) {
                         Text(stringResource(R.string.filter_orf_only))
                     }
                     TextButton(onClick = {
@@ -2584,9 +2588,9 @@ private fun ImageListRow(
             )
         }
 
-        if (entry.isOrf) {
+        if (entry.isRaw) {
             Text(
-                text = "ORF",
+                text = entry.badgeText,
                 color = Color.White,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -2694,9 +2698,9 @@ private fun ImageTile(
             }
         }
 
-        if (entry.isOrf) {
+        if (entry.isRaw) {
             Text(
-                text = "ORF",
+                text = entry.badgeText,
                 color = Color.White,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -2744,7 +2748,7 @@ private fun FullScreenViewer(
     }
     val pagerState = rememberPagerState(initialPage = initialIndex) { safeImages.size }
     val currentFile = safeImages.getOrNull(pagerState.currentPage) ?: initialFile
-    val isOrf = currentFile.extension.equals("orf", ignoreCase = true)
+    val isRaw = RawPreviewExtractor.isRawFile(currentFile)
     val isExternalFile = FileShareHelper.isExternalStorageFile(currentFile)
     val saveTargetLabel = remember(saveTargetDir) { FileShareHelper.formatDisplayPath(saveTargetDir) }
 
@@ -2787,7 +2791,7 @@ private fun FullScreenViewer(
         if (showExifSheet) {
             exifInfo = null
             exifInfo = withContext(Dispatchers.IO) {
-                OrfPreviewExtractor.extractExifInfo(currentFile)
+                RawPreviewExtractor.extractExifInfo(currentFile)
             }
         }
     }
@@ -2897,7 +2901,7 @@ private fun FullScreenViewer(
                     label = stringResource(R.string.action_share),
                     onClick = { showShareSheet = true }
                 )
-                if (isExternalFile || isOrf) {
+                if (isExternalFile || isRaw) {
                     ViewerActionButton(
                         icon = Icons.Default.Download,
                         label = if (isExternalFile) stringResource(R.string.action_save_to_device)
@@ -2908,7 +2912,7 @@ private fun FullScreenViewer(
                             } else {
                                 scope.launch {
                                     val saved = withContext(Dispatchers.IO) {
-                                        OrfPreviewExtractor.exportPreviewToJpeg(context, currentFile, saveTargetDir)
+                                        RawPreviewExtractor.exportPreviewToJpeg(context, currentFile, saveTargetDir)
                                     }
                                     if (saved != null) {
                                         onFileChanged()
@@ -2940,7 +2944,7 @@ private fun FullScreenViewer(
 
     if (showSaveSheet) {
         SaveOptionsSheet(
-            hasOrf = isOrf,
+            hasOrf = isRaw,
             targetFolderLabel = saveTargetLabel,
             onChangeTargetFolder = { showFolderPicker = true },
             onSaveOriginal = {
@@ -2980,7 +2984,7 @@ private fun FullScreenViewer(
                 } else if (action == "jpg") {
                     scope.launch {
                         val saved = withContext(Dispatchers.IO) {
-                            OrfPreviewExtractor.exportPreviewToJpeg(context, currentFile, chosenDir)
+                            RawPreviewExtractor.exportPreviewToJpeg(context, currentFile, chosenDir)
                         }
                         if (saved != null) {
                             onFileChanged()
@@ -3051,7 +3055,7 @@ private fun FullScreenViewer(
     if (showShareSheet) {
         ShareOptionsSheet(
             fileCount = 1,
-            hasOrf = isOrf,
+            hasOrf = isRaw,
             onShareJpeg = {
                 showShareSheet = false
                 scope.launch {

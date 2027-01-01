@@ -105,10 +105,18 @@ object FileShareHelper {
 
     private fun mimeTypeForFile(file: File): String = when (file.extension.lowercase()) {
         "orf" -> "image/x-olympus-orf"
+        "nef", "nrw" -> "image/x-nikon-nef"
+        "rw2", "rwl" -> "image/x-panasonic-rw2"
+        "arw" -> "image/x-sony-arw"
+        "cr2" -> "image/x-canon-cr2"
+        "cr3" -> "image/x-canon-cr3"
+        "raf" -> "image/x-fuji-raf"
+        "pef" -> "image/x-pentax-pef"
+        "srw" -> "image/x-samsung-srw"
+        "dng" -> "image/x-adobe-dng"
         "jpg", "jpeg" -> "image/jpeg"
         "png" -> "image/png"
         "webp" -> "image/webp"
-        "dng" -> "image/x-adobe-dng"
         else -> "image/*"
     }
 
@@ -136,9 +144,9 @@ object FileShareHelper {
                 context.startActivity(Intent.createChooser(intent, context.getString(R.string.chooser_share_original)))
             } else {
                 val uris = ArrayList(files.map { getUriForFile(context, it) })
-                val allOrf = files.all { it.extension.equals("orf", ignoreCase = true) }
+                val singleMime = files.map { mimeTypeForFile(it) }.distinct().singleOrNull() ?: "image/*"
                 val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                    type = if (allOrf) "image/x-olympus-orf" else "image/*"
+                    type = singleMime
                     putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
@@ -162,8 +170,8 @@ object FileShareHelper {
                 listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
             }
             files.mapNotNull { file ->
-                if (file.extension.equals("orf", ignoreCase = true)) {
-                    OrfPreviewExtractor.exportPreviewToCacheJpeg(file, cacheDir)
+                if (RawPreviewExtractor.isRawFile(file)) {
+                    RawPreviewExtractor.exportPreviewToCacheJpeg(file, cacheDir)
                 } else {
                     file
                 }

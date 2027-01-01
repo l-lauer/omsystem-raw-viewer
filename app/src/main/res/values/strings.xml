@@ -4,7 +4,7 @@
 
     <!-- Permission screen -->
     <string name="permission_title">Storage access required</string>
-    <string name="permission_description">To display Olympus / OM System .ORF files in all folders and on SD cards, the app needs access to all files.</string>
+    <string name="permission_description">To display camera RAW files (ORF, NEF, RW2, ARW, CR2, CR3, RAF, DNG, etc.) in all folders and on SD cards, the app needs access to all files.</string>
     <string name="permission_grant">Allow access</string>
 
     <!-- Navigation & storage -->
@@ -29,7 +29,7 @@
     <string name="count_folder_many">%1$d folders</string>
     <string name="count_image_one">1 image</string>
     <string name="count_image_many">%1$d images</string>
-    <string name="count_orf">%1$d ORF</string>
+    <string name="count_orf">%1$d RAW</string>
 
     <!-- Top bar actions & view modes -->
     <string name="action_switch_to_list">Switch to list view</string>
@@ -60,7 +60,7 @@
     <string name="toast_deleted">Deleted</string>
     <string name="toast_deleted_count">%1$d deleted</string>
     <string name="toast_delete_failed">Delete failed</string>
-    <string name="toast_exporting_count">Exporting %1$d ORF…</string>
+    <string name="toast_exporting_count">Exporting %1$d RAW…</string>
     <string name="toast_exported_count">%1$d saved as JPG</string>
     <string name="toast_saved_file">Saved: %1$s</string>
     <string name="toast_export_failed">Export failed</string>
@@ -95,14 +95,13 @@
 
     <!-- Filter & Sort sheet -->
     <string name="filter_title">Filter &amp; Sort</string>
-    <string name="filter_orf_only">ORF only</string>
+    <string name="filter_orf_only">RAW only</string>
     <string name="filter_all">All</string>
     <string name="filter_file_types">Shown file types</string>
     <string name="filter_sort_order">Sort order</string>
-    <string name="file_type_orf">ORF (RAW)</string>
+    <string name="file_type_orf">RAW (ORF, NEF, CR3, ARW, RW2…)</string>
     <string name="file_type_jpeg">JPEG / JPG</string>
     <string name="file_type_png_webp">PNG / WebP</string>
-    <string name="file_type_dng">DNG (RAW)</string>
     <string name="sort_newest">Newest first</string>
     <string name="sort_oldest">Oldest first</string>
     <string name="sort_name">Name (A–Z)</string>
@@ -134,7 +133,7 @@
     <string name="share_sheet_multi_title">Share %1$d images</string>
     <string name="share_jpg_title">Share preview as JPG</string>
     <string name="share_jpg_subtitle">Best for WhatsApp, Instagram, Signal &amp; social media</string>
-    <string name="share_orf_title">Share original .ORF</string>
+    <string name="share_orf_title">Share original RAW</string>
     <string name="share_image_title">Share image</string>
     <string name="share_orf_subtitle">Uncompressed RAW file (Lightroom, Quick Share, Drive)</string>
     <string name="share_image_subtitle">Send via Android share sheet</string>
