@@ -8,6 +8,14 @@ Android does not natively render `.ORF` previews in most file managers or galler
 
 ---
 
+## Preview
+
+| Folder & `.ORF` Grid | EXIF Metadata (OM-1) | Share as JPG / RAW | Open with Lightroom |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/01-grid.jpg" width="210" alt="Folder and ORF grid view" /> | <img src="docs/screenshots/02-exif.jpg" width="210" alt="EXIF info sheet for OM-1 ORF" /> | <img src="docs/screenshots/03-share.jpg" width="210" alt="Share preview as JPG or original ORF" /> | <img src="docs/screenshots/04-open-with.jpg" width="210" alt="Open ORF with Lightroom and other apps" /> |
+
+---
+
 ## Download
 
 [![Download Latest APK](https://img.shields.io/badge/Download-APK%20v1.0.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)

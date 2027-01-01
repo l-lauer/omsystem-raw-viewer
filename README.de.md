@@ -8,6 +8,14 @@ Android zeigt in den meisten Dateimanagern und Galerien keine Vorschauen für `.
 
 ---
 
+## Vorschau
+
+| Ordner- & `.ORF`-Grid | EXIF-Infos (OM-1) | Als JPG / RAW teilen | Mit Lightroom öffnen |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/01-grid.jpg" width="210" alt="Ordner- und ORF-Rasteransicht" /> | <img src="docs/screenshots/02-exif.jpg" width="210" alt="EXIF-Bildinformationen einer OM-1 ORF-Datei" /> | <img src="docs/screenshots/03-share.jpg" width="210" alt="Vorschau als JPG oder Original-ORF teilen" /> | <img src="docs/screenshots/04-open-with.jpg" width="210" alt="ORF direkt mit Lightroom oder anderen Apps öffnen" /> |
+
+---
+
 ## Download
 
 [![Aktuelle APK herunterladen](https://img.shields.io/badge/Download-APK%20v1.0.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
