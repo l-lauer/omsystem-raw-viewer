@@ -18,14 +18,14 @@ Android does not natively render `.ORF` previews in most file managers or galler
 
 ## Download
 
-[![Download Latest APK](https://img.shields.io/badge/Download-APK%20v1.0.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
+[![Download Latest APK](https://img.shields.io/badge/Download-APK%20v1.1.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
 
 - **Latest Release:** [GitHub Releases](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
-- **Direct APK Download:** [`ORF-Viewer-v1.0.0.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.0.0/ORF-Viewer-v1.0.0.apk)
+- **Direct APK Download:** [`ORF-Viewer-v1.1.0.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.1.0/ORF-Viewer-v1.1.0.apk)
 - **Requirements:** Android 11 (API 30) or newer
 
 ### Installation
-1. Download `ORF-Viewer-v1.0.0.apk` on your Android device.
+1. Download `ORF-Viewer-v1.1.0.apk` on your Android device.
 2. Open the downloaded `.apk` file and allow installation from your browser/file manager if prompted.
 3. Launch **ORF Viewer** and grant **All files access** (`MANAGE_EXTERNAL_STORAGE`) so the app can browse folders and SD cards.
 4. *(Optional)* Tap any `.ORF` file in your Android file manager and choose **ORF Viewer → Always** to set it as your default viewer.
@@ -36,7 +36,8 @@ Android does not natively render `.ORF` previews in most file managers or galler
 
 - **Native `.ORF` Preview Rendering:** Supports both **OM System** (16-byte `OM SYSTEM\0\0\0` MakerNote, e.g. OM-1) and **Olympus** (`OLYMPUS\0` / `OLYMP\0`) `.ORF` files, plus `.JPG`, `.PNG`, `.WEBP`, and `.DNG`.
 - **EXIF Orientation & Metadata:** Automatically rotates portrait shots and displays camera model, lens, focal length, aperture, shutter speed, ISO, resolution, capture date, and path in an EXIF info sheet.
-- **Folder & SD Card Browser:** Quick shortcuts for internal storage, SD cards, `DCIM`, `Pictures`, and `Download`, plus a clickable **breadcrumb path bar** (`Internal › Pictures › OM 1`).
+- **Folder, SD Card & USB-OTG Browser:** Slide-out navigation drawer grouped into **Internal** (`Internal Storage`, `DCIM`, `Pictures`, `Download`) and **External (USB / SD)** with indented media subfolders, automatic USB-C OTG card reader detection & auto-launch, clickable **breadcrumb path bar**, and a slim draggable **fast-scrollbar** for large galleries.
+- **Smooth Performance & Caching:** Fully asynchronous background directory loading (`Dispatchers.IO`), USB-friendly concurrent read throttling, and a local thumbnail disk cache so scrolling thousands of photos stays fluid.
 - **Grid & List Views:** Switch seamlessly between thumbnail grid and detailed list view (file size & timestamp).
 - **Filter & Sort:** Dedicated filter sheet with checkboxes for file types (`ORF`, `JPEG`, `PNG/WebP`, `DNG`) — ideal for hiding `.JPG` duplicates when shooting RAW+JPG — plus sorting by date, name, or size.
 - **Full-Screen Swipe & Zoom Viewer:** Smooth horizontal swiping (`HorizontalPager`), pinch-to-zoom, double-tap zoom, and tap-to-hide UI chrome.

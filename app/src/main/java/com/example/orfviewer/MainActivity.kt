@@ -1,13 +1,21 @@
 package com.example.orfviewer
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.storage.StorageManager
+import android.os.storage.StorageVolume
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -26,14 +34,17 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items as lazyListItems
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -53,12 +64,16 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -70,18 +85,24 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import coil.ImageLoader
 import coil.compose.AsyncImage
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -108,8 +129,37 @@ class MainActivity : ComponentActivity() {
     private val hasStoragePermission = mutableStateOf(false)
     private val externalOpenedFile = mutableStateOf<File?>(null)
     private val externalOpenedDir = mutableStateOf<File?>(null)
+    private val storageRefreshTick = mutableIntStateOf(0)
+    private val pendingUsbAttachTick = mutableIntStateOf(0)
+    private var storageManager: StorageManager? = null
+    private val storageVolumeCallback = object : StorageManager.StorageVolumeCallback() {
+        override fun onStateChanged(volume: StorageVolume) {
+            if (!volume.isPrimary &&
+                (volume.state == Environment.MEDIA_MOUNTED || volume.state == Environment.MEDIA_MOUNTED_READ_ONLY)
+            ) {
+                pendingUsbAttachTick.intValue++
+            }
+            storageRefreshTick.intValue++
+        }
+    }
+
+    private val storageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val isAttach = intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED ||
+                intent?.action == Intent.ACTION_MEDIA_MOUNTED
+            if (isAttach) {
+                pendingUsbAttachTick.intValue++
+            } else {
+                storageRefreshTick.intValue++
+            }
+        }
+    }
 
     private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            pendingUsbAttachTick.intValue++
+            return
+        }
         val resolved = FileShareHelper.resolveFileFromIntent(this, intent) ?: return
         if (resolved.isDirectory) {
             externalOpenedDir.value = resolved
@@ -125,8 +175,40 @@ class MainActivity : ComponentActivity() {
         hasStoragePermission.value = Environment.isExternalStorageManager()
         handleIncomingIntent(intent)
 
+        val mediaFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED)
+            addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(Intent.ACTION_MEDIA_REMOVED)
+            addAction(Intent.ACTION_MEDIA_EJECT)
+            addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+            addDataScheme("file")
+        }
+        ContextCompat.registerReceiver(this, storageReceiver, mediaFilter, ContextCompat.RECEIVER_EXPORTED)
+
+        val usbFilter = IntentFilter().apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+        }
+        ContextCompat.registerReceiver(this, storageReceiver, usbFilter, ContextCompat.RECEIVER_EXPORTED)
+
+        storageManager = getSystemService(Context.STORAGE_SERVICE) as? StorageManager
+        runCatching {
+            storageManager?.registerStorageVolumeCallback(mainExecutor, storageVolumeCallback)
+        }
+
         val imageLoader = ImageLoader.Builder(this)
             .components { add(OrfFetcher.Factory()) }
+            .memoryCache {
+                MemoryCache.Builder(this)
+                    .maxSizePercent(0.25)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(File(cacheDir, "coil_cache"))
+                    .maxSizeBytes(150L * 1024L * 1024L)
+                    .build()
+            }
             .crossfade(true)
             .build()
 
@@ -182,6 +264,9 @@ class MainActivity : ComponentActivity() {
                             OrfFileManagerApp(
                                 imageLoader = imageLoader,
                                 themeConfig = themeConfig,
+                                storageRefreshTick = storageRefreshTick.intValue,
+                                pendingUsbAttachTick = pendingUsbAttachTick.intValue,
+                                onRequestStorageRefresh = { storageRefreshTick.intValue++ },
                                 initialExternalDir = externalOpenedDir.value,
                                 onExternalDirConsumed = { externalOpenedDir.value = null },
                                 onOpenAppDefaults = { openAppDefaultSettings() },
@@ -209,6 +294,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hasStoragePermission.value = Environment.isExternalStorageManager()
+        storageRefreshTick.intValue++
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        runCatching { storageManager?.unregisterStorageVolumeCallback(storageVolumeCallback) }
+        runCatching { unregisterReceiver(storageReceiver) }
     }
 
     private fun openAppDefaultSettings() {
@@ -237,17 +329,111 @@ private val SUPPORTED_EXTENSIONS = setOf("orf", "jpg", "jpeg", "png", "webp", "d
 private fun isSupportedImage(file: File): Boolean =
     file.isFile && file.extension.lowercase(Locale.ROOT) in SUPPORTED_EXTENSIONS
 
-private fun getStorageRoots(context: Context): List<File> {
-    val roots = linkedSetOf<File>()
-    roots.add(Environment.getExternalStorageDirectory())
+private data class StorageVolumeInfo(
+    val directory: File,
+    val label: String,
+    val isPrimary: Boolean,
+    val isUsb: Boolean,
+    val subfolders: List<File> = emptyList()
+)
+
+private fun listTopMediaSubfolders(root: File): List<File> {
+    return root.listFiles().orEmpty()
+        .filter { it.isDirectory && !it.name.startsWith(".") && it.name != "Android" && it.name != "LOST.DIR" }
+        .sortedBy { it.name.lowercase(Locale.ROOT) }
+        .take(6)
+}
+
+private data class FileEntry(
+    val file: File,
+    val isDirectory: Boolean,
+    val name: String,
+    val size: Long,
+    val lastModified: Long,
+    val isOrf: Boolean
+)
+
+private fun getStorageVolumes(context: Context): List<StorageVolumeInfo> {
+    val result = mutableListOf<StorageVolumeInfo>()
+    val seenPaths = hashSetOf<String>()
+
+    val primaryDir = Environment.getExternalStorageDirectory()
+    result.add(
+        StorageVolumeInfo(
+            directory = primaryDir,
+            label = context.getString(R.string.internal_storage),
+            isPrimary = true,
+            isUsb = false
+        )
+    )
+    seenPaths.add(primaryDir.absolutePath)
+
+    // 1. Android StorageManager (API 30+): detects SD cards and USB-OTG drives reliably
+    val sm = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
+    sm?.storageVolumes?.forEach { volume ->
+        if (volume.isPrimary) return@forEach
+        if (volume.state != Environment.MEDIA_MOUNTED &&
+            volume.state != Environment.MEDIA_MOUNTED_READ_ONLY
+        ) return@forEach
+
+        val dir = volume.directory ?: return@forEach
+        if (dir.exists() && dir.canRead() && seenPaths.add(dir.absolutePath)) {
+            val rawDesc = volume.getDescription(context)?.trim().orEmpty()
+            val isUsb = rawDesc.contains("usb", ignoreCase = true) ||
+                rawDesc.contains("otg", ignoreCase = true) ||
+                rawDesc.contains("mass", ignoreCase = true)
+            val label = rawDesc.ifEmpty {
+                context.getString(R.string.usb_storage_numbered, result.size)
+            }
+            result.add(
+                StorageVolumeInfo(
+                    directory = dir,
+                    label = label,
+                    isPrimary = false,
+                    isUsb = isUsb,
+                    subfolders = listTopMediaSubfolders(dir)
+                )
+            )
+        }
+    }
+
+    // 2. Fallback via getExternalFilesDirs
     context.getExternalFilesDirs(null).filterNotNull().forEach { dir ->
         val idx = dir.absolutePath.indexOf("/Android/data")
         if (idx > 0) {
             val root = File(dir.absolutePath.substring(0, idx))
-            if (root.exists() && root.canRead()) roots.add(root)
+            if (root.exists() && root.canRead() && seenPaths.add(root.absolutePath)) {
+                result.add(
+                    StorageVolumeInfo(
+                        directory = root,
+                        label = context.getString(R.string.usb_storage_numbered, result.size),
+                        isPrimary = false,
+                        isUsb = true,
+                        subfolders = listTopMediaSubfolders(root)
+                    )
+                )
+            }
         }
     }
-    return roots.toList()
+
+    // 3. Fallback scan of /storage for OTG volumes mounted directly under /storage/<UUID>
+    File("/storage").listFiles().orEmpty().forEach { candidate ->
+        val name = candidate.name
+        if (name == "emulated" || name == "self" || name.startsWith(".")) return@forEach
+        if (candidate.isDirectory && candidate.canRead() && seenPaths.add(candidate.absolutePath)) {
+            result.add(
+                StorageVolumeInfo(
+                    directory = candidate,
+                    label = context.getString(R.string.usb_storage_numbered, result.size),
+                    isPrimary = false,
+                    isUsb = true,
+                    subfolders = listTopMediaSubfolders(candidate)
+                )
+            )
+        }
+    }
+
+    return result
 }
 
 private fun formatFileSize(bytes: Long): String {
@@ -300,6 +486,9 @@ private fun PermissionScreen(onRequestPermission: () -> Unit) {
 private fun OrfFileManagerApp(
     imageLoader: ImageLoader,
     themeConfig: AppThemeConfig,
+    storageRefreshTick: Int,
+    pendingUsbAttachTick: Int,
+    onRequestStorageRefresh: () -> Unit,
     initialExternalDir: File?,
     onExternalDirConsumed: () -> Unit,
     onOpenAppDefaults: () -> Unit,
@@ -307,14 +496,60 @@ private fun OrfFileManagerApp(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val storageRoots = remember { getStorageRoots(context) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val internalRoot = remember { Environment.getExternalStorageDirectory() }
+    var storageVolumes by remember {
+        mutableStateOf(
+            listOf(
+                StorageVolumeInfo(
+                    directory = internalRoot,
+                    label = context.getString(R.string.internal_storage),
+                    isPrimary = true,
+                    isUsb = false
+                )
+            )
+        )
+    }
+    var isWaitingForUsb by remember { mutableStateOf(false) }
+    val storageRoots = remember(storageVolumes) { storageVolumes.map { it.directory } }
     var currentDir by remember {
         mutableStateOf(
             initialExternalDir
                 ?: File(internalRoot, "DCIM").takeIf { it.exists() }
                 ?: internalRoot
         )
+    }
+
+    // Standard refresh (onResume, unmount, manual refresh)
+    LaunchedEffect(storageRefreshTick) {
+        val loadedVolumes = withContext(Dispatchers.IO) { getStorageVolumes(context) }
+        storageVolumes = loadedVolumes
+        val currentStillReadable = withContext(Dispatchers.IO) {
+            currentDir.exists() && currentDir.canRead()
+        }
+        if (!currentStillReadable) {
+            currentDir = internalRoot
+        }
+    }
+
+    // Dedicated non-cancelling watcher when a USB device was just attached
+    LaunchedEffect(pendingUsbAttachTick) {
+        if (pendingUsbAttachTick <= 0) return@LaunchedEffect
+        isWaitingForUsb = true
+        try {
+            repeat(35) { // up to ~14 seconds for large exFAT SD cards
+                val loadedVolumes = withContext(Dispatchers.IO) { getStorageVolumes(context) }
+                storageVolumes = loadedVolumes
+                val externalVol = loadedVolumes.firstOrNull { !it.isPrimary }
+                if (externalVol != null) {
+                    currentDir = externalVol.directory
+                    return@LaunchedEffect
+                }
+                delay(400L)
+            }
+        } finally {
+            isWaitingForUsb = false
+        }
     }
 
     LaunchedEffect(initialExternalDir) {
@@ -343,33 +578,70 @@ private fun OrfFileManagerApp(
         selectedPaths = emptySet()
     }
 
-    val items by remember(currentDir, refreshTrigger, activeExtensions, sortOrder) {
-        derivedStateOf {
+    var items by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
+    var isLoadingDir by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentDir, refreshTrigger, activeExtensions, sortOrder) {
+        isLoadingDir = true
+        items = withContext(Dispatchers.IO) {
             val all = currentDir.listFiles().orEmpty()
-            val folders = all.filter { it.isDirectory && !it.name.startsWith(".") }
-                .sortedBy { it.name.lowercase(Locale.ROOT) }
-            val filteredImages = all.filter { file ->
-                file.isFile && file.extension.lowercase(Locale.ROOT) in activeExtensions
+            val folders = ArrayList<FileEntry>()
+            val images = ArrayList<FileEntry>()
+            for (f in all) {
+                val name = f.name
+                if (f.isDirectory) {
+                    if (!name.startsWith(".")) {
+                        folders.add(
+                            FileEntry(
+                                file = f,
+                                isDirectory = true,
+                                name = name,
+                                size = 0L,
+                                lastModified = 0L,
+                                isOrf = false
+                            )
+                        )
+                    }
+                } else {
+                    val ext = f.extension.lowercase(Locale.ROOT)
+                    if (ext in activeExtensions) {
+                        images.add(
+                            FileEntry(
+                                file = f,
+                                isDirectory = false,
+                                name = name,
+                                size = f.length(),
+                                lastModified = f.lastModified(),
+                                isOrf = ext == "orf"
+                            )
+                        )
+                    }
+                }
             }
-            val sortedImages = when (sortOrder) {
-                SortOrder.NEWEST -> filteredImages.sortedByDescending { it.lastModified() }
-                SortOrder.OLDEST -> filteredImages.sortedBy { it.lastModified() }
-                SortOrder.NAME -> filteredImages.sortedBy { it.name.lowercase(Locale.ROOT) }
-                SortOrder.SIZE -> filteredImages.sortedByDescending { it.length() }
+            folders.sortBy { it.name.lowercase(Locale.ROOT) }
+            when (sortOrder) {
+                SortOrder.NEWEST -> images.sortByDescending { it.lastModified }
+                SortOrder.OLDEST -> images.sortBy { it.lastModified }
+                SortOrder.NAME -> images.sortBy { it.name.lowercase(Locale.ROOT) }
+                SortOrder.SIZE -> images.sortByDescending { it.size }
             }
-            folders + sortedImages
+            folders + images
         }
+        isLoadingDir = false
     }
 
-    val imageList = remember(items) { items.filter { it.isFile } }
-    val selectedFiles = remember(selectedPaths, imageList) {
-        imageList.filter { it.absolutePath in selectedPaths }
+    val imageEntries = remember(items) { items.filter { !it.isDirectory } }
+    val imageList = remember(imageEntries) { imageEntries.map { it.file } }
+    val selectedEntries = remember(selectedPaths, imageEntries) {
+        imageEntries.filter { it.file.absolutePath in selectedPaths }
     }
+    val selectedFiles = remember(selectedEntries) { selectedEntries.map { it.file } }
     val isSelectionMode = selectedPaths.isNotEmpty()
     val canGoUp = currentDir.parentFile != null && storageRoots.none { it.absolutePath == currentDir.absolutePath }
 
-    BackHandler(enabled = selectedImage != null || isSelectionMode || canGoUp) {
+    BackHandler(enabled = drawerState.isOpen || selectedImage != null || isSelectionMode || canGoUp) {
         when {
+            drawerState.isOpen -> scope.launch { drawerState.close() }
             selectedImage != null -> selectedImage = null
             isSelectionMode -> selectedPaths = emptySet()
             canGoUp -> currentDir = currentDir.parentFile ?: internalRoot
@@ -387,10 +659,10 @@ private fun OrfFileManagerApp(
         return
     }
 
-    val rootIndex = storageRoots.indexOfFirst { it.absolutePath == currentDir.absolutePath }
+    val activeRootVolume = storageVolumes.firstOrNull { it.directory.absolutePath == currentDir.absolutePath }
     val dirTitle = when {
-        rootIndex == 0 -> stringResource(R.string.all_files)
-        rootIndex > 0 -> stringResource(R.string.sd_card_numbered, rootIndex)
+        activeRootVolume != null && activeRootVolume.isPrimary -> stringResource(R.string.all_files)
+        activeRootVolume != null -> activeRootVolume.label
         else -> currentDir.name.ifEmpty { stringResource(R.string.all_files) }
     }
     val folderCount = remember(items) { items.count { it.isDirectory } }
@@ -416,21 +688,17 @@ private fun OrfFileManagerApp(
         if (enabledTypes.size < FileTypeFilter.entries.size) stringResource(R.string.no_matching_files)
         else stringResource(R.string.empty_folder)
     }
-    val internalLabel = stringResource(R.string.internal_storage)
-    val breadcrumbs = remember(currentDir, storageRoots, internalLabel) {
-        val activeRootIdx = storageRoots.indexOfFirst { root ->
-            currentDir.absolutePath == root.absolutePath ||
-                currentDir.absolutePath.startsWith(root.absolutePath + File.separator)
-        }.coerceAtLeast(0)
-        val activeRoot = storageRoots[activeRootIdx]
-        val rootLabel = if (activeRootIdx == 0) internalLabel
-        else context.getString(R.string.sd_card_numbered, activeRootIdx)
-        val chain = mutableListOf(rootLabel to activeRoot)
-        if (currentDir.absolutePath != activeRoot.absolutePath) {
+    val breadcrumbs = remember(currentDir, storageVolumes) {
+        val activeVol = storageVolumes.firstOrNull { vol ->
+            currentDir.absolutePath == vol.directory.absolutePath ||
+                currentDir.absolutePath.startsWith(vol.directory.absolutePath + File.separator)
+        } ?: storageVolumes.first()
+        val chain = mutableListOf(activeVol.label to activeVol.directory)
+        if (currentDir.absolutePath != activeVol.directory.absolutePath) {
             val rel = currentDir.absolutePath
-                .removePrefix(activeRoot.absolutePath)
+                .removePrefix(activeVol.directory.absolutePath)
                 .trimStart(File.separatorChar)
-            var acc = activeRoot
+            var acc = activeVol.directory
             for (segment in rel.split(File.separatorChar).filter { it.isNotEmpty() }) {
                 acc = File(acc, segment)
                 chain.add(segment to acc)
@@ -440,7 +708,7 @@ private fun OrfFileManagerApp(
     }
 
     if (showBatchDeleteDialog) {
-        val totalSize = selectedFiles.sumOf { it.length() }
+        val totalSize = selectedEntries.sumOf { it.size }
         AlertDialog(
             onDismissRequest = { showBatchDeleteDialog = false },
             title = { Text(stringResource(R.string.delete_batch_title, selectedFiles.size)) },
@@ -469,259 +737,435 @@ private fun OrfFileManagerApp(
         )
     }
 
-    Scaffold(
-        topBar = {
-            if (isSelectionMode) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = stringResource(R.string.selected_count, selectedFiles.size),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { selectedPaths = emptySet() }) {
-                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_exit_selection))
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = {
-                            selectedPaths = if (selectedPaths.size == imageList.size) {
-                                emptySet()
-                            } else {
-                                imageList.map { it.absolutePath }.toSet()
-                            }
-                        }) {
-                            Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.action_select_all))
-                        }
-                        IconButton(onClick = {
-                            if (selectedFiles.any { it.extension.equals("orf", ignoreCase = true) }) {
-                                showBatchShareSheet = true
-                            } else {
-                                FileShareHelper.shareOriginal(context, selectedFiles)
-                            }
-                        }) {
-                            Icon(Icons.Default.Share, contentDescription = stringResource(R.string.action_share))
-                        }
-                        if (selectedFiles.any { it.extension.equals("orf", ignoreCase = true) }) {
-                            IconButton(onClick = {
-                                val orfs = selectedFiles.filter { it.extension.equals("orf", ignoreCase = true) }
-                                scope.launch {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.toast_exporting_count, orfs.size),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    val exported = withContext(Dispatchers.IO) {
-                                        orfs.count { OrfPreviewExtractor.exportPreviewToJpeg(context, it) != null }
-                                    }
-                                    selectedPaths = emptySet()
-                                    refreshTrigger++
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.toast_exported_count, exported),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            }) {
-                                Icon(Icons.Default.Download, contentDescription = stringResource(R.string.action_export_jpg))
-                            }
-                        }
-                        IconButton(onClick = { showBatchDeleteDialog = true }) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete))
-                        }
-                    }
+    val externalVolumes = remember(storageVolumes) { storageVolumes.filter { !it.isPrimary } }
+    val quickInternalDirs = remember(internalRoot) {
+        listOf("DCIM", "Pictures", "Download")
+            .map { name -> name to File(internalRoot, name) }
+            .filter { (_, dir) -> dir.exists() }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = !isSelectionMode,
+        drawerContent = {
+            ModalDrawerSheet(modifier = Modifier.widthIn(max = 300.dp)) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
                 )
-            } else {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(
-                                text = dirTitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = dirSubtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        if (canGoUp) {
-                            IconButton(onClick = { currentDir = currentDir.parentFile ?: internalRoot }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.nav_back))
-                            }
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = {
-                            val nextMode = if (themeConfig.viewMode == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID
-                            onThemeConfigChange(themeConfig.copy(viewMode = nextMode))
-                        }) {
-                            Icon(
-                                imageVector = if (themeConfig.viewMode == ViewMode.GRID)
-                                    Icons.AutoMirrored.Filled.ViewList
-                                else Icons.Default.GridView,
-                                contentDescription = if (themeConfig.viewMode == ViewMode.GRID)
-                                    stringResource(R.string.action_switch_to_list)
-                                else stringResource(R.string.action_switch_to_grid)
-                            )
-                        }
-                        IconButton(onClick = { showFilterSheet = true }) {
-                            Icon(
-                                imageVector = Icons.Default.Tune,
-                                contentDescription = stringResource(R.string.action_filter_sort),
-                                tint = if (hasActiveFilter) MaterialTheme.colorScheme.primary
-                                else LocalContentColor.current
-                            )
-                        }
-                        IconButton(onClick = { showSettingsSheet = true }) {
-                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.action_settings))
-                        }
-                    }
+
+                Text(
+                    text = stringResource(R.string.drawer_section_internal),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
                 )
-            }
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                storageRoots.forEachIndexed { idx, root ->
-                    FilterChip(
-                        selected = currentDir.absolutePath == root.absolutePath,
-                        onClick = { currentDir = root },
+
+                NavigationDrawerItem(
+                    label = { Text(stringResource(R.string.internal_storage_full)) },
+                    selected = currentDir.absolutePath == internalRoot.absolutePath,
+                    onClick = {
+                        currentDir = internalRoot
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Default.PhoneAndroid, contentDescription = null) },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+
+                quickInternalDirs.forEach { (name, dir) ->
+                    NavigationDrawerItem(
                         label = {
                             Text(
-                                if (idx == 0) stringResource(R.string.internal_storage)
-                                else stringResource(R.string.sd_card_numbered, idx)
+                                text = name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         },
-                        leadingIcon = { Icon(Icons.Default.SdStorage, null, Modifier.size(16.dp)) }
+                        selected = currentDir.absolutePath == dir.absolutePath,
+                        onClick = {
+                            currentDir = dir
+                            scope.launch { drawerState.close() }
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Default.Folder,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        modifier = Modifier.padding(start = 28.dp, end = 12.dp)
                     )
                 }
-                listOf("DCIM", "Pictures", "Download").forEach { name ->
-                    val folder = File(internalRoot, name)
-                    if (folder.exists()) {
-                        FilterChip(
-                            selected = currentDir.absolutePath == folder.absolutePath,
-                            onClick = { currentDir = folder },
-                            label = { Text(name) }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp, horizontal = 16.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 12.dp, top = 2.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.drawer_section_external),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    IconButton(
+                        onClick = onRequestStorageRefresh,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.action_refresh_storage),
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-            }
 
-            BreadcrumbBar(
-                breadcrumbs = breadcrumbs,
-                onNavigate = { target -> currentDir = target }
-            )
-
-            if (items.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (externalVolumes.isEmpty()) {
                     Text(
-                        text = if (enabledTypes.size < FileTypeFilter.entries.size)
-                            stringResource(R.string.empty_filtered_hint)
-                        else stringResource(R.string.empty_dir_hint),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = stringResource(R.string.drawer_no_external),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                     )
-                }
-            } else if (themeConfig.viewMode == ViewMode.LIST) {
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    lazyListItems(items, key = { it.absolutePath }) { item ->
-                        if (item.isDirectory) {
-                            FolderListRow(
-                                folder = item,
-                                onClick = { if (!isSelectionMode) currentDir = item }
-                            )
-                        } else {
-                            val isSelected = item.absolutePath in selectedPaths
-                            ImageListRow(
-                                file = item,
-                                imageLoader = imageLoader,
-                                isSelectionMode = isSelectionMode,
-                                isSelected = isSelected,
-                                onClick = {
-                                    if (isSelectionMode) {
-                                        selectedPaths = if (isSelected) {
-                                            selectedPaths - item.absolutePath
-                                        } else {
-                                            selectedPaths + item.absolutePath
-                                        }
-                                    } else {
-                                        selectedImage = item
-                                    }
+                } else {
+                    externalVolumes.forEach { vol ->
+                        val isRootSelected = currentDir.absolutePath == vol.directory.absolutePath
+                        NavigationDrawerItem(
+                            label = {
+                                Text(
+                                    text = vol.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            selected = isRootSelected,
+                            onClick = {
+                                currentDir = vol.directory
+                                scope.launch { drawerState.close() }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = if (vol.isUsb) Icons.Default.Usb else Icons.Default.SdStorage,
+                                    contentDescription = null
+                                )
+                            },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                        )
+                        vol.subfolders.forEach { subDir ->
+                            NavigationDrawerItem(
+                                label = {
+                                    Text(
+                                        text = subDir.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 },
-                                onLongClick = {
-                                    selectedPaths = if (isSelected) {
-                                        selectedPaths - item.absolutePath
-                                    } else {
-                                        selectedPaths + item.absolutePath
-                                    }
-                                }
+                                selected = currentDir.absolutePath == subDir.absolutePath,
+                                onClick = {
+                                    currentDir = subDir
+                                    scope.launch { drawerState.close() }
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Folder,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                },
+                                modifier = Modifier.padding(start = 28.dp, end = 12.dp)
                             )
                         }
                     }
                 }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 115.dp),
-                    contentPadding = PaddingValues(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(items, key = { it.absolutePath }) { item ->
-                        if (item.isDirectory) {
-                            FolderTile(
-                                folder = item,
-                                onClick = {
-                                    if (!isSelectionMode) currentDir = item
-                                }
+            }
+        }
+    ) {
+        Scaffold(
+            topBar = {
+                if (isSelectionMode) {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = stringResource(R.string.selected_count, selectedFiles.size),
+                                fontWeight = FontWeight.SemiBold
                             )
-                        } else {
-                            val isSelected = item.absolutePath in selectedPaths
-                            ImageTile(
-                                file = item,
-                                imageLoader = imageLoader,
-                                isSelectionMode = isSelectionMode,
-                                isSelected = isSelected,
-                                onClick = {
-                                    if (isSelectionMode) {
-                                        selectedPaths = if (isSelected) {
-                                            selectedPaths - item.absolutePath
-                                        } else {
-                                            selectedPaths + item.absolutePath
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { selectedPaths = emptySet() }) {
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_exit_selection))
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = {
+                                selectedPaths = if (selectedPaths.size == imageList.size) {
+                                    emptySet()
+                                } else {
+                                    imageList.map { it.absolutePath }.toSet()
+                                }
+                            }) {
+                                Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.action_select_all))
+                            }
+                            IconButton(onClick = {
+                                if (selectedEntries.any { it.isOrf }) {
+                                    showBatchShareSheet = true
+                                } else {
+                                    FileShareHelper.shareOriginal(context, selectedFiles)
+                                }
+                            }) {
+                                Icon(Icons.Default.Share, contentDescription = stringResource(R.string.action_share))
+                            }
+                            if (selectedEntries.any { it.isOrf }) {
+                                IconButton(onClick = {
+                                    val orfs = selectedEntries.filter { it.isOrf }.map { it.file }
+                                    scope.launch {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.toast_exporting_count, orfs.size),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        val exported = withContext(Dispatchers.IO) {
+                                            orfs.count { OrfPreviewExtractor.exportPreviewToJpeg(context, it) != null }
                                         }
-                                    } else {
-                                        selectedImage = item
+                                        selectedPaths = emptySet()
+                                        refreshTrigger++
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.toast_exported_count, exported),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
-                                },
-                                onLongClick = {
-                                    selectedPaths = if (isSelected) {
-                                        selectedPaths - item.absolutePath
-                                    } else {
-                                        selectedPaths + item.absolutePath
-                                    }
+                                }) {
+                                    Icon(Icons.Default.Download, contentDescription = stringResource(R.string.action_export_jpg))
                                 }
-                            )
+                            }
+                            IconButton(onClick = { showBatchDeleteDialog = true }) {
+                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete))
+                            }
                         }
+                    )
+                } else {
+                    TopAppBar(
+                        title = {
+                            Column {
+                                Text(
+                                    text = dirTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = dirSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.action_open_drawer))
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = {
+                                val nextMode = if (themeConfig.viewMode == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID
+                                onThemeConfigChange(themeConfig.copy(viewMode = nextMode))
+                            }) {
+                                Icon(
+                                    imageVector = if (themeConfig.viewMode == ViewMode.GRID)
+                                        Icons.AutoMirrored.Filled.ViewList
+                                    else Icons.Default.GridView,
+                                    contentDescription = if (themeConfig.viewMode == ViewMode.GRID)
+                                        stringResource(R.string.action_switch_to_list)
+                                    else stringResource(R.string.action_switch_to_grid)
+                                )
+                            }
+                            IconButton(onClick = { showFilterSheet = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.Tune,
+                                    contentDescription = stringResource(R.string.action_filter_sort),
+                                    tint = if (hasActiveFilter) MaterialTheme.colorScheme.primary
+                                    else LocalContentColor.current
+                                )
+                            }
+                            IconButton(onClick = { showSettingsSheet = true }) {
+                                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.action_settings))
+                            }
+                        }
+                    )
+                }
+            }
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                BreadcrumbBar(
+                    breadcrumbs = breadcrumbs,
+                    onNavigate = { target -> currentDir = target }
+                )
+
+                if (isWaitingForUsb) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = stringResource(R.string.usb_mounting_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+
+                if (isLoadingDir) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                    )
+                }
+
+                if (items.isEmpty() && !isLoadingDir) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (enabledTypes.size < FileTypeFilter.entries.size)
+                                stringResource(R.string.empty_filtered_hint)
+                            else stringResource(R.string.empty_dir_hint),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (themeConfig.viewMode == ViewMode.LIST) {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(currentDir) { listState.scrollToItem(0) }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            lazyListItems(items, key = { it.file.absolutePath }) { entry ->
+                                if (entry.isDirectory) {
+                                    FolderListRow(
+                                        folder = entry.file,
+                                        onClick = { if (!isSelectionMode) currentDir = entry.file }
+                                    )
+                                } else {
+                                    val isSelected = entry.file.absolutePath in selectedPaths
+                                    ImageListRow(
+                                        entry = entry,
+                                        imageLoader = imageLoader,
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = isSelected,
+                                        onClick = {
+                                            if (isSelectionMode) {
+                                                selectedPaths = if (isSelected) {
+                                                    selectedPaths - entry.file.absolutePath
+                                                } else {
+                                                    selectedPaths + entry.file.absolutePath
+                                                }
+                                            } else {
+                                                selectedImage = entry.file
+                                            }
+                                        },
+                                        onLongClick = {
+                                            selectedPaths = if (isSelected) {
+                                                selectedPaths - entry.file.absolutePath
+                                            } else {
+                                                selectedPaths + entry.file.absolutePath
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        FastScrollOverlay(
+                            totalItems = items.size,
+                            firstVisibleIndex = listState.firstVisibleItemIndex,
+                            visibleItemCount = listState.layoutInfo.visibleItemsInfo.size,
+                            isScrolling = listState.isScrollInProgress,
+                            onScrollToIndex = { idx -> scope.launch { listState.scrollToItem(idx) } },
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
+                    }
+                } else {
+                    val gridState = rememberLazyGridState()
+                    LaunchedEffect(currentDir) { gridState.scrollToItem(0) }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LazyVerticalGrid(
+                            state = gridState,
+                            columns = GridCells.Adaptive(minSize = 115.dp),
+                            contentPadding = PaddingValues(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(items, key = { it.file.absolutePath }) { entry ->
+                                if (entry.isDirectory) {
+                                    FolderTile(
+                                        folder = entry.file,
+                                        onClick = {
+                                            if (!isSelectionMode) currentDir = entry.file
+                                        }
+                                    )
+                                } else {
+                                    val isSelected = entry.file.absolutePath in selectedPaths
+                                    ImageTile(
+                                        entry = entry,
+                                        imageLoader = imageLoader,
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = isSelected,
+                                        onClick = {
+                                            if (isSelectionMode) {
+                                                selectedPaths = if (isSelected) {
+                                                    selectedPaths - entry.file.absolutePath
+                                                } else {
+                                                    selectedPaths + entry.file.absolutePath
+                                                }
+                                            } else {
+                                                selectedImage = entry.file
+                                            }
+                                        },
+                                        onLongClick = {
+                                            selectedPaths = if (isSelected) {
+                                                selectedPaths - entry.file.absolutePath
+                                            } else {
+                                                selectedPaths + entry.file.absolutePath
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        FastScrollOverlay(
+                            totalItems = items.size,
+                            firstVisibleIndex = gridState.firstVisibleItemIndex,
+                            visibleItemCount = gridState.layoutInfo.visibleItemsInfo.size,
+                            isScrolling = gridState.isScrollInProgress,
+                            onScrollToIndex = { idx -> scope.launch { gridState.scrollToItem(idx) } },
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
                     }
                 }
             }
@@ -1236,6 +1680,96 @@ private fun ExifDetailRow(label: String, value: String) {
 }
 
 @Composable
+private fun FastScrollOverlay(
+    totalItems: Int,
+    firstVisibleIndex: Int,
+    visibleItemCount: Int,
+    isScrolling: Boolean,
+    onScrollToIndex: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (totalItems <= visibleItemCount || visibleItemCount <= 0) return
+
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+    var trackHeightPx by remember { mutableIntStateOf(1) }
+    var isVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isScrolling, isDragging) {
+        if (isScrolling || isDragging) {
+            isVisible = true
+        } else {
+            delay(1400L)
+            isVisible = false
+        }
+    }
+
+    val maxFirstIndex = (totalItems - visibleItemCount).coerceAtLeast(1)
+    val currentFraction = if (isDragging) {
+        dragFraction
+    } else {
+        (firstVisibleIndex.toFloat() / maxFirstIndex.toFloat()).coerceIn(0f, 1f)
+    }
+
+    val density = LocalDensity.current
+    val minThumbPx = with(density) { 32.dp.roundToPx() }
+    val proportionalThumbPx = ((visibleItemCount.toFloat() / totalItems.toFloat()) * trackHeightPx).toInt()
+    val thumbHeightPx = proportionalThumbPx.coerceIn(minThumbPx, (trackHeightPx / 2).coerceAtLeast(minThumbPx))
+    val thumbHeightDp = with(density) { thumbHeightPx.toDp() }
+    val usableTrackPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(1)
+    val thumbOffsetY = (currentFraction * usableTrackPx).toInt()
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(24.dp)
+            .padding(vertical = 6.dp)
+            .onSizeChanged { trackHeightPx = it.height.coerceAtLeast(1) }
+            .pointerInput(totalItems, maxFirstIndex, usableTrackPx) {
+                detectVerticalDragGestures(
+                    onDragStart = { pos ->
+                        isDragging = true
+                        val frac = ((pos.y - thumbHeightPx / 2f) / usableTrackPx).coerceIn(0f, 1f)
+                        dragFraction = frac
+                        onScrollToIndex((frac * maxFirstIndex).toInt().coerceIn(0, totalItems - 1))
+                    },
+                    onDragEnd = { isDragging = false },
+                    onDragCancel = { isDragging = false },
+                    onVerticalDrag = { change, _ ->
+                        change.consume()
+                        val frac = ((change.position.y - thumbHeightPx / 2f) / usableTrackPx).coerceIn(0f, 1f)
+                        dragFraction = frac
+                        onScrollToIndex((frac * maxFirstIndex).toInt().coerceIn(0, totalItems - 1))
+                    }
+                )
+            }
+    ) {
+        AnimatedVisibility(
+            visible = isVisible || isDragging,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 2.dp)
+                        .offset { IntOffset(0, thumbOffsetY) }
+                        .width(if (isDragging) 4.5.dp else 3.dp)
+                        .height(thumbHeightDp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isDragging) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                        )
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun BreadcrumbBar(
     breadcrumbs: List<Pair<String, File>>,
     onNavigate: (File) -> Unit
@@ -1318,7 +1852,7 @@ private fun FolderListRow(folder: File, onClick: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ImageListRow(
-    file: File,
+    entry: FileEntry,
     imageLoader: ImageLoader,
     isSelectionMode: Boolean,
     isSelected: Boolean,
@@ -1326,7 +1860,6 @@ private fun ImageListRow(
     onLongClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val isOrf = file.extension.equals("orf", ignoreCase = true)
 
     Row(
         modifier = Modifier
@@ -1377,14 +1910,15 @@ private fun ImageListRow(
         }
 
         AsyncImage(
-            model = remember(file.absolutePath, file.lastModified()) {
+            model = remember(entry.file.absolutePath, entry.lastModified) {
                 ImageRequest.Builder(context)
-                    .data(file)
+                    .data(entry.file)
                     .size(180)
+                    .memoryCacheKey("${entry.file.absolutePath}_${entry.lastModified}_180")
                     .build()
             },
             imageLoader = imageLoader,
-            contentDescription = file.name,
+            contentDescription = entry.name,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(54.dp)
@@ -1394,14 +1928,14 @@ private fun ImageListRow(
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = file.name,
+                text = entry.name,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${formatFileSize(file.length())} • ${formatModifiedDate(file.lastModified())}",
+                text = "${formatFileSize(entry.size)} • ${formatModifiedDate(entry.lastModified)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -1409,7 +1943,7 @@ private fun ImageListRow(
             )
         }
 
-        if (isOrf) {
+        if (entry.isOrf) {
             Text(
                 text = "ORF",
                 color = Color.White,
@@ -1454,7 +1988,7 @@ private fun FolderTile(folder: File, onClick: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ImageTile(
-    file: File,
+    entry: FileEntry,
     imageLoader: ImageLoader,
     isSelectionMode: Boolean,
     isSelected: Boolean,
@@ -1462,7 +1996,6 @@ private fun ImageTile(
     onLongClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val isOrf = file.extension.equals("orf", ignoreCase = true)
 
     Box(
         modifier = Modifier
@@ -1479,14 +2012,15 @@ private fun ImageTile(
             )
     ) {
         AsyncImage(
-            model = remember(file.absolutePath, file.lastModified()) {
+            model = remember(entry.file.absolutePath, entry.lastModified) {
                 ImageRequest.Builder(context)
-                    .data(file)
+                    .data(entry.file)
                     .size(360)
+                    .memoryCacheKey("${entry.file.absolutePath}_${entry.lastModified}_360")
                     .build()
             },
             imageLoader = imageLoader,
-            contentDescription = file.name,
+            contentDescription = entry.name,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
@@ -1524,7 +2058,7 @@ private fun ImageTile(
             }
         }
 
-        if (isOrf) {
+        if (entry.isOrf) {
             Text(
                 text = "ORF",
                 color = Color.White,
@@ -1539,7 +2073,7 @@ private fun ImageTile(
         }
 
         Text(
-            text = file.name,
+            text = entry.name,
             color = Color.White,
             fontSize = 10.sp,
             maxLines = 1,

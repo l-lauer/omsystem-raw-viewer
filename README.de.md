@@ -18,14 +18,14 @@ Android zeigt in den meisten Dateimanagern und Galerien keine Vorschauen für `.
 
 ## Download
 
-[![Aktuelle APK herunterladen](https://img.shields.io/badge/Download-APK%20v1.0.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
+[![Aktuelle APK herunterladen](https://img.shields.io/badge/Download-APK%20v1.1.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
 
 - **Aktuelles Release:** [GitHub Releases](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
-- **Direkter APK-Download:** [`ORF-Viewer-v1.0.0.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.0.0/ORF-Viewer-v1.0.0.apk)
+- **Direkter APK-Download:** [`ORF-Viewer-v1.1.0.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.1.0/ORF-Viewer-v1.1.0.apk)
 - **Voraussetzung:** Android 11 (API 30) oder neuer
 
 ### Installation
-1. Lade `ORF-Viewer-v1.0.0.apk` auf dein Android-Smartphone herunter.
+1. Lade `ORF-Viewer-v1.1.0.apk` auf dein Android-Smartphone herunter.
 2. Öffne die `.apk`-Datei und erlaube bei Bedarf die Installation aus deinem Browser/Dateimanager.
 3. Starte **ORF Viewer** und erteile den **Zugriff auf alle Dateien** (`MANAGE_EXTERNAL_STORAGE`), damit Ordner und SD-Karten gelesen werden können.
 4. *(Optional)* Tippe in deinem Android-Dateimanager auf eine `.ORF`-Datei und wähle **ORF Viewer → Immer**, um die App als Standard-Viewer festzulegen.
@@ -36,7 +36,8 @@ Android zeigt in den meisten Dateimanagern und Galerien keine Vorschauen für `.
 
 - **Native `.ORF`-Vorschau:** Unterstützt sowohl **OM System** (16-Byte-`OM SYSTEM\0\0\0`-MakerNote, z. B. OM-1) als auch ältere **Olympus**-Dateien (`OLYMPUS\0` / `OLYMP\0`) sowie `.JPG`, `.PNG`, `.WEBP` und `.DNG`.
 - **EXIF-Orientierung & Metadaten:** Dreht Hochformat-Aufnahmen automatisch richtig und zeigt Kamera, Objektiv, Brennweite, Blende, Belichtungszeit, ISO, Auflösung, Aufnahmedatum und Pfad im EXIF-Info-Sheet an.
-- **Ordner- & SD-Karten-Browser:** Schnellzugriff auf internen Speicher, SD-Karten, `DCIM`, `Pictures` und `Download` plus interaktive **Breadcrumb-Pfadleiste** (`Intern › Pictures › OM 1`).
+- **Ordner-, SD-Karten- & USB-OTG-Browser:** Ausklappbare Seitenleiste gegliedert in **Intern** (`Interner Speicher`, `DCIM`, `Pictures`, `Download`) und **Extern (USB / SD)** mit eingerückten Medien-Unterordnern, automatischer USB-C-OTG-Kartenleser-Erkennung & Auto-Start, klickbarer **Breadcrumb-Pfadleiste** sowie schlanker ziehbarer **Fast-Scrollbar** für große Fotobestände.
+- **Flüssige Performance & Caching:** Komplett asynchrones Ordner-Laden (`Dispatchers.IO`), USB-schonendes paralleles Lesen und lokaler Thumbnail-Disk-Cache für flüssiges Scrollen durch tausende Bilder.
 - **Raster- & Listenansicht:** Direkt umschaltbar zwischen Kachel-Grid und kompakter Listenansicht mit Dateigröße und Änderungsdatum.
 - **Filter & Sortierung:** Eigenes Filtermenü mit Häkchen für Dateitypen (`ORF`, `JPEG`, `PNG/WebP`, `DNG`) — perfekt zum Ausblenden von `.JPG`-Duplikaten bei RAW+JPG — sowie Sortierung nach Datum, Name oder Größe.
 - **Vollbild-Viewer mit Wischen & Zoom:** Flüssiges Blättern per Wischen (`HorizontalPager`), Pinch-to-Zoom, Doppeltipp-Zoom und Einmal-Tipp zum Ausblenden der Menüleisten.

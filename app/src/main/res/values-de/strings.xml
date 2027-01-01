@@ -10,7 +10,15 @@
     <!-- Navigation & storage -->
     <string name="all_files">Alle Dateien</string>
     <string name="internal_storage">Intern</string>
+    <string name="internal_storage_full">Interner Speicher</string>
     <string name="sd_card_numbered">SD-Karte %1$d</string>
+    <string name="usb_storage_numbered">USB / SD %1$d</string>
+    <string name="drawer_section_internal">Intern</string>
+    <string name="drawer_section_external">Extern (USB / SD)</string>
+    <string name="drawer_no_external">Kein externes Laufwerk verbunden</string>
+    <string name="action_open_drawer">Menü öffnen</string>
+    <string name="action_refresh_storage">Laufwerke aktualisieren</string>
+    <string name="usb_mounting_banner">USB-Speicher wird verbunden…</string>
     <string name="nav_back">Zurück</string>
     <string name="nav_close">Schließen</string>
     <string name="empty_folder">Leer</string>

@@ -15,10 +15,14 @@ import coil.fetch.Fetcher
 import coil.request.Options
 import coil.size.pxOrElse
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -571,19 +575,67 @@ class OrfFetcher(
 ) : Fetcher {
 
     override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
-        val preview = OrfPreviewExtractor.extractPreview(file)
-            ?: error("Keine ORF-Vorschau gefunden in ${file.name}")
-
         val reqW = options.size.width.pxOrElse { 0 }
         val reqH = options.size.height.pxOrElse { 0 }
-        val (bitmap, isSampled) = OrfPreviewExtractor.decodeBitmap(preview, reqW, reqH)
-            ?: error("ORF-Vorschau konnte nicht dekodiert werden")
+        val isThumbnailRequest = reqW in 1..480 && reqH in 1..480
 
-        DrawableResult(
-            drawable = BitmapDrawable(options.context.resources, bitmap),
-            isSampled = isSampled,
-            dataSource = DataSource.DISK
-        )
+        if (isThumbnailRequest) {
+            val cachedFile = getThumbnailCacheFile(options.context, file)
+            if (cachedFile.exists() && cachedFile.length() > 0) {
+                val cachedBitmap = BitmapFactory.decodeFile(cachedFile.absolutePath)
+                if (cachedBitmap != null) {
+                    return@withContext DrawableResult(
+                        drawable = BitmapDrawable(options.context.resources, cachedBitmap),
+                        isSampled = true,
+                        dataSource = DataSource.DISK
+                    )
+                }
+            }
+        }
+
+        ioSemaphore.withPermit {
+            ensureActive()
+            val preview = OrfPreviewExtractor.extractPreview(file)
+                ?: error("Keine ORF-Vorschau gefunden in ${file.name}")
+
+            ensureActive()
+            val (bitmap, isSampled) = OrfPreviewExtractor.decodeBitmap(preview, reqW, reqH)
+                ?: error("ORF-Vorschau konnte nicht dekodiert werden")
+
+            if (isThumbnailRequest) {
+                saveThumbnailToCache(options.context, file, bitmap)
+            }
+
+            DrawableResult(
+                drawable = BitmapDrawable(options.context.resources, bitmap),
+                isSampled = isSampled,
+                dataSource = DataSource.DISK
+            )
+        }
+    }
+
+    private fun getThumbnailCacheFile(context: Context, source: File): File {
+        val dir = File(context.cacheDir, "orf_thumbs").apply { if (!exists()) mkdirs() }
+        val keyInput = "${source.absolutePath}|${source.length()}|${source.lastModified()}"
+        val digest = MessageDigest.getInstance("MD5").digest(keyInput.toByteArray())
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return File(dir, "$hex.jpg")
+    }
+
+    private fun saveThumbnailToCache(context: Context, source: File, bitmap: Bitmap) {
+        try {
+            val outFile = getThumbnailCacheFile(context, source)
+            FileOutputStream(outFile).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            }
+        } catch (_: Exception) {
+            // Cache write failures are non-fatal
+        }
+    }
+
+    companion object {
+        // Limit concurrent random-access reads so USB-OTG SD cards never thrash
+        private val ioSemaphore = Semaphore(permits = 3)
     }
 
     class Factory : Fetcher.Factory<File> {
