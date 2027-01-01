@@ -37,28 +37,33 @@ object FileShareHelper {
         context.startActivity(Intent.createChooser(intent, context.getString(R.string.chooser_open_with)))
     }
 
-    fun shareOriginal(context: Context, files: List<File>) {
-        if (files.isEmpty()) return
-        if (files.size == 1) {
-            val file = files.first()
-            val uri = getUriForFile(context, file)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = mimeTypeForFile(file)
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    fun shareOriginal(context: Context, files: List<File>): Boolean {
+        if (files.isEmpty()) return false
+        return try {
+            if (files.size == 1) {
+                val file = files.first()
+                val uri = getUriForFile(context, file)
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = mimeTypeForFile(file)
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, context.getString(R.string.chooser_share_original)))
+            } else {
+                val uris = ArrayList(files.map { getUriForFile(context, it) })
+                val allOrf = files.all { it.extension.equals("orf", ignoreCase = true) }
+                val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = if (allOrf) "image/x-olympus-orf" else "image/*"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(
+                    Intent.createChooser(intent, context.getString(R.string.chooser_share_originals, files.size))
+                )
             }
-            context.startActivity(Intent.createChooser(intent, context.getString(R.string.chooser_share_original)))
-        } else {
-            val uris = ArrayList(files.map { getUriForFile(context, it) })
-            val allOrf = files.all { it.extension.equals("orf", ignoreCase = true) }
-            val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                type = if (allOrf) "image/x-olympus-orf" else "image/*"
-                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(
-                Intent.createChooser(intent, context.getString(R.string.chooser_share_originals, files.size))
-            )
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

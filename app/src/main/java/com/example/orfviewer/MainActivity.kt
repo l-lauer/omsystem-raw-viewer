@@ -1332,7 +1332,6 @@ private fun OrfFileManagerApp(
         ShareOptionsSheet(
             fileCount = selectedFiles.size,
             hasOrf = selectedFiles.any { it.extension.equals("orf", ignoreCase = true) },
-            canOpenWith = false,
             onShareJpeg = {
                 showBatchShareSheet = false
                 scope.launch {
@@ -1345,9 +1344,10 @@ private fun OrfFileManagerApp(
             },
             onShareOriginal = {
                 showBatchShareSheet = false
-                FileShareHelper.shareOriginal(context, selectedFiles)
+                if (!FileShareHelper.shareOriginal(context, selectedFiles)) {
+                    Toast.makeText(context, context.getString(R.string.toast_share_failed), Toast.LENGTH_SHORT).show()
+                }
             },
-            onOpenWith = {},
             onDismiss = { showBatchShareSheet = false }
         )
     }
@@ -1623,10 +1623,8 @@ private fun ThemeSettingsSheet(
 private fun ShareOptionsSheet(
     fileCount: Int,
     hasOrf: Boolean,
-    canOpenWith: Boolean,
     onShareJpeg: () -> Unit,
     onShareOriginal: () -> Unit,
-    onOpenWith: () -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -1638,7 +1636,7 @@ private fun ShareOptionsSheet(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = if (fileCount == 1) stringResource(R.string.share_sheet_single_title)
+                text = if (fileCount == 1) stringResource(R.string.action_share)
                 else stringResource(R.string.share_sheet_multi_title, fileCount),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
@@ -1660,14 +1658,6 @@ private fun ShareOptionsSheet(
                 else stringResource(R.string.share_image_subtitle),
                 onClick = onShareOriginal
             )
-            if (canOpenWith) {
-                SheetActionRow(
-                    icon = Icons.AutoMirrored.Filled.OpenInNew,
-                    title = stringResource(R.string.open_with_title),
-                    subtitle = stringResource(R.string.open_with_subtitle),
-                    onClick = onOpenWith
-                )
-            }
         }
     }
 }
@@ -2360,11 +2350,6 @@ private fun FullScreenViewer(
                     label = stringResource(R.string.action_share),
                     onClick = { showShareSheet = true }
                 )
-                ViewerActionButton(
-                    icon = Icons.AutoMirrored.Filled.OpenInNew,
-                    label = stringResource(R.string.action_open_with),
-                    onClick = { FileShareHelper.openWith(context, currentFile) }
-                )
                 if (isOrf) {
                     ViewerActionButton(
                         icon = Icons.Default.Download,
@@ -2405,7 +2390,6 @@ private fun FullScreenViewer(
         ShareOptionsSheet(
             fileCount = 1,
             hasOrf = isOrf,
-            canOpenWith = true,
             onShareJpeg = {
                 showShareSheet = false
                 scope.launch {
@@ -2418,11 +2402,9 @@ private fun FullScreenViewer(
             },
             onShareOriginal = {
                 showShareSheet = false
-                FileShareHelper.shareOriginal(context, listOf(currentFile))
-            },
-            onOpenWith = {
-                showShareSheet = false
-                FileShareHelper.openWith(context, currentFile)
+                if (!FileShareHelper.shareOriginal(context, listOf(currentFile))) {
+                    Toast.makeText(context, context.getString(R.string.toast_share_failed), Toast.LENGTH_SHORT).show()
+                }
             },
             onDismiss = { showShareSheet = false }
         )
