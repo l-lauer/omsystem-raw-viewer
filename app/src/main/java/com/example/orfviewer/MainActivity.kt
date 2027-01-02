@@ -619,8 +619,13 @@ private fun OrfFileManagerApp(
     }
     val hasActiveFilter = enabledTypes.size != FileTypeFilter.entries.size || sortOrder != SortOrder.NEWEST
 
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+
     LaunchedEffect(currentDir) {
         selectedPaths = emptySet()
+        listState.scrollToItem(0)
+        gridState.scrollToItem(0)
     }
 
     var items by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
@@ -1117,7 +1122,6 @@ private fun OrfFileManagerApp(
                         )
                     }
                 } else if (themeConfig.viewMode == ViewMode.LIST) {
-                    val listState = rememberLazyListState()
                     val haptics = LocalHapticFeedback.current
                     val density = LocalDensity.current
                     val latestItems by rememberUpdatedState(items)
@@ -1125,7 +1129,6 @@ private fun OrfFileManagerApp(
                     var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
                     var suppressClickUntil by remember { mutableLongStateOf(0L) }
 
-                    LaunchedEffect(currentDir) { listState.scrollToItem(0) }
                     LaunchedEffect(autoScrollSpeed) {
                         while (autoScrollSpeed != 0f) {
                             listState.scrollBy(autoScrollSpeed)
@@ -1241,7 +1244,6 @@ private fun OrfFileManagerApp(
                         )
                     }
                 } else {
-                    val gridState = rememberLazyGridState()
                     val haptics = LocalHapticFeedback.current
                     val density = LocalDensity.current
                     val latestItems by rememberUpdatedState(items)
@@ -1249,7 +1251,6 @@ private fun OrfFileManagerApp(
                     var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
                     var suppressClickUntil by remember { mutableLongStateOf(0L) }
 
-                    LaunchedEffect(currentDir) { gridState.scrollToItem(0) }
                     LaunchedEffect(autoScrollSpeed) {
                         while (autoScrollSpeed != 0f) {
                             gridState.scrollBy(autoScrollSpeed)

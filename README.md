@@ -18,14 +18,14 @@ Android does not natively render previews for most camera RAW formats in file ma
 
 ## Download
 
-[![Download Latest APK](https://img.shields.io/badge/Download-APK%20v1.3.0-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
+[![Download Latest APK](https://img.shields.io/badge/Download-APK%20v1.3.1-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
 
 - **Latest Release:** [GitHub Releases](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
-- **Direct APK Download:** [`ORF-Viewer-v1.3.0.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.3.0/ORF-Viewer-v1.3.0.apk)
+- **Direct APK Download:** [`ORF-Viewer-v1.3.1.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.3.1/ORF-Viewer-v1.3.1.apk)
 - **Requirements:** Android 11 (API 30) or newer
 
 ### Installation
-1. Download `ORF-Viewer-v1.3.0.apk` on your Android device.
+1. Download `ORF-Viewer-v1.3.1.apk` on your Android device.
 2. Open the downloaded `.apk` file and allow installation from your browser/file manager if prompted.
 3. Launch **ORF Viewer** and grant **All files access** (`MANAGE_EXTERNAL_STORAGE`) so the app can browse folders and SD cards.
 4. *(Optional)* Tap any `.ORF` file in your Android file manager and choose **ORF Viewer → Always** to set it as your default viewer.
