@@ -18,14 +18,14 @@ Android zeigt in den meisten Dateimanagern und Galerien keine Vorschauen für Ka
 
 ## Download
 
-[![Aktuelle APK herunterladen](https://img.shields.io/badge/Download-APK%20v1.3.1-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
+[![Aktuelle APK herunterladen](https://img.shields.io/badge/Download-APK%20v1.3.2-1565C0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
 
 - **Aktuelles Release:** [GitHub Releases](https://github.com/l-lauer/omsystem-raw-viewer/releases/latest)
-- **Direkter APK-Download:** [`ORF-Viewer-v1.3.1.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.3.1/ORF-Viewer-v1.3.1.apk)
+- **Direkter APK-Download:** [`ORF-Viewer-v1.3.2.apk`](https://github.com/l-lauer/omsystem-raw-viewer/releases/download/v1.3.2/ORF-Viewer-v1.3.2.apk)
 - **Voraussetzung:** Android 11 (API 30) oder neuer
 
 ### Installation
-1. Lade `ORF-Viewer-v1.3.1.apk` auf dein Android-Smartphone herunter.
+1. Lade `ORF-Viewer-v1.3.2.apk` auf dein Android-Smartphone herunter.
 2. Öffne die `.apk`-Datei und erlaube bei Bedarf die Installation aus deinem Browser/Dateimanager.
 3. Starte **ORF Viewer** und erteile den **Zugriff auf alle Dateien** (`MANAGE_EXTERNAL_STORAGE`), damit Ordner und SD-Karten gelesen werden können.
 4. *(Optional)* Tippe in deinem Android-Dateimanager auf eine `.ORF`-Datei und wähle **ORF Viewer → Immer**, um die App als Standard-Viewer festzulegen.

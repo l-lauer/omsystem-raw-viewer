@@ -32,6 +32,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -88,9 +89,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -3125,6 +3129,19 @@ private fun ZoomableImagePage(
     val context = LocalContext.current
     var scale by remember(file.absolutePath) { mutableFloatStateOf(1f) }
     var offset by remember(file.absolutePath) { mutableStateOf(Offset.Zero) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
+    fun clampOffset(raw: Offset, currentScale: Float): Offset {
+        if (currentScale <= 1.02f || containerSize.width == 0 || containerSize.height == 0) {
+            return Offset.Zero
+        }
+        val maxX = (containerSize.width * (currentScale - 1f)) / 2f
+        val maxY = (containerSize.height * (currentScale - 1f)) / 2f
+        return Offset(
+            x = raw.x.coerceIn(-maxX, maxX),
+            y = raw.y.coerceIn(-maxY, maxY)
+        )
+    }
 
     LaunchedEffect(isActivePage) {
         if (!isActivePage && scale != 1f) {
@@ -3134,21 +3151,26 @@ private fun ZoomableImagePage(
     }
 
     LaunchedEffect(scale) {
-        onZoomChanged(scale > 1.05f)
+        onZoomChanged(scale > 1.02f)
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged { containerSize = it }
             .pointerInput(file.absolutePath) {
                 detectTapGestures(
                     onTap = { onTap() },
-                    onDoubleTap = {
+                    onDoubleTap = { tapPos ->
                         if (scale > 1.1f) {
                             scale = 1f
                             offset = Offset.Zero
                         } else {
-                            scale = 2.5f
+                            val targetScale = 2.5f
+                            val center = Offset(containerSize.width / 2f, containerSize.height / 2f)
+                            val targetOffset = (center - tapPos) * (targetScale - 1f)
+                            scale = targetScale
+                            offset = clampOffset(targetOffset, targetScale)
                         }
                     }
                 )
@@ -3156,17 +3178,28 @@ private fun ZoomableImagePage(
             .pointerInput(file.absolutePath) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    var multiTouchActive = false
                     do {
-                        val event = awaitPointerEvent()
-                        val pointerCount = event.changes.count { it.pressed }
-                        if (pointerCount >= 2 || scale > 1.05f) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount >= 2) {
+                            multiTouchActive = true
                             val zoomChange = event.calculateZoom()
                             val panChange = event.calculatePan()
-                            val newScale = (scale * zoomChange).coerceIn(1f, 6f)
+                            val centroid = event.calculateCentroid(useCurrent = true)
+                            val oldScale = scale
+                            val newScale = (oldScale * zoomChange).coerceIn(1f, 8f)
+                            val center = Offset(containerSize.width / 2f, containerSize.height / 2f)
+                            val scaleRatio = if (oldScale > 0f) newScale / oldScale else 1f
+                            val focalOffset = (centroid - center - offset) * (scaleRatio - 1f)
                             scale = newScale
-                            offset = if (newScale > 1.05f) offset + panChange else Offset.Zero
-                            if (pointerCount >= 2 || newScale > 1.05f) {
-                                event.changes.forEach { it.consume() }
+                            offset = clampOffset(offset + panChange - focalOffset, newScale)
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        } else if (pressedCount == 1 && scale > 1.02f && !multiTouchActive) {
+                            val panChange = event.calculatePan()
+                            if (panChange != Offset.Zero) {
+                                offset = clampOffset(offset + panChange, scale)
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
                             }
                         }
                     } while (event.changes.any { it.pressed })
